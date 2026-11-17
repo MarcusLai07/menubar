@@ -27,6 +27,10 @@ final class ExtraHelperDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     private var parentObservation: NSKeyValueObservation?
 
     func applicationDidFinishLaunching(_: Notification) {
+        // The Menubar fork's own widgets share this executable but not the stand-in roles.
+        if let bundleID = Bundle.main.bundleIdentifier, MenubarWidgetHost.startIfWidget(bundleIdentifier: bundleID) {
+            return
+        }
         // An item published without a bundle identity has no identity on
         // macOS 27 either, and would leave a nameless row in the agent's table.
         guard let bundleID = Bundle.main.bundleIdentifier,

@@ -11,4 +11,8 @@ identity="${EXPANDED_CODE_SIGN_IDENTITY:--}"
 for role in focus timemachine timer airdrop nowplaying user textinput slot1 slot2 slot3 slot4 slot5 slot6; do
     "${SRCROOT}/scripts/assemble-extra-helper.sh" "$exe" "$extras" "${PRODUCT_BUNDLE_IDENTIFIER}" "$role" "$identity"
 done
+# The Menubar fork's own widgets, one bundle each so each hides and moves on its own.
+for n in 1 2 3 4 5 6 7 8; do
+    "${SRCROOT}/scripts/assemble-extra-helper.sh" "$exe" "$extras" "${PRODUCT_BUNDLE_IDENTIFIER}" "widget$n" "$identity"
+done
 rm -f "$exe"

@@ -12,6 +12,7 @@ case $role in
   user) name="Thaw User Switcher" symbol=person.crop.circle ;;
   textinput) name="Thaw Text Input" symbol=keyboard ;;
   slot[1-6]) name="Thaw Stand-In ${role#slot}" symbol=square.dashed ;;
+  widget[1-8]) name="Menubar Widget ${role#widget}" symbol=square.dashed ;;
   *) echo "unknown role $role" >&2; exit 1 ;;
 esac
 app="$out/$name.app"

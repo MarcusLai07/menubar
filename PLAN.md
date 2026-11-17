@@ -1,0 +1,177 @@
+# Menu bar app: v1 plan
+
+Working name **Menubar**. Name and bundle ID are still open.
+
+The goal is one Mac app that manages the real macOS menu bar the way Bartender does. On top of that it adds StableBar's strengths: desktops you can see and switch, themes, and a few widgets of our own.
+
+Drafted 2026-11-17 from the picks on the "Pick your menu bar" page (claude.ai artifact `XxmZydUEc176BPQdXMJiCh`).
+
+## Decisions so far
+
+| Decision | Choice | Why |
+|---|---|---|
+| Architecture | **Manager**: the real macOS menu bar stays visible. There is no permanent extra bar and no replacement bar. | All 39 Wants work inside the real bar. Every "hide the macOS bar" feature was skipped, so StableBar's macOS 27.2 panel bug can't happen here. |
+| Base | **Fork Thaw** ([thaw-app/Thaw](https://github.com/thaw-app/Thaw), GPL-3.0, Swift/SwiftUI, an Ice fork with 12.8k stars) | Thaw already maintains the fragile core: hiding, the second bar and layout. Thaw 3 targets macOS 27 and is in beta. We merge upstream fixes only when we choose to. |
+| Desktops | **AeroSpace from the start** | AeroSpace has a documented command-line tool for listing, switching and moving windows, where macOS desktops need private calls. Moving a window to another desktop only works with a tiling window manager anyway. |
+
+The "second bar" you picked is the on-demand bar of hidden items (Bartender Bar / Thaw Bar). It only appears when called up. The permanent bar under the menu bar was a Skip, and that is consistent with this.
+
+**GPL-3.0:** if the app is ever shared, it has to stay open source under GPL-3.0. StableBar's code is MIT, which is compatible, so we can copy from it with credit.
+
+**Thaw's macOS 27 core is closed.** On macOS 27, Apple's MenuBarAgent draws the menu bar. Thaw 3 hides and orders items through PlatformRuntimeKit, a prebuilt binary (`prk-bin` 1.2.12) under its own licence.
+- **Allowed:** building modified Thaw source for personal use.
+- **Not allowed:** taking the binary apart, or using it outside Thaw-based apps.
+- **Needs written permission:** handing a modified build to anyone else.
+- **Later:** each version turns GPL a year after release.
+
+For us this means:
+- personal use is fine;
+- if a Thaw macOS update breaks hiding, only the Thaw team can fix it, so we take their PlatformRuntimeKit updates;
+- we can't use the name "Thaw" (the licence gives no trademark rights).
+
+## Your picks
+
+There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3), and 16 are fragile.
+
+| Area | Wants | Effort |
+|---|---|---|
+| Hide and show | Hidden and Always Hidden sections · Choose where new items land · Hide system items too · Reveal on click or hover · Make room when revealing · Beat the notch · Show an item when its icon changes | 13 |
+| Second bar | Second bar under the menu bar · Live pictures of items · Open a copy's real menu or panel | 8 |
+| Arrange | Layout editor · Reorder items · Tighter spacing · Spacers and labels · Keep the order after a restart | 9 |
+| Desktops | Desktops with their apps · Click to switch desktop · Click an icon to focus its window · Each display's own desktops · AeroSpace and yabai · Drag a window to another desktop · Badges and magnify | 16 |
+| Look | Menu bar styles · Follow light and dark mode · A style per desktop · Theme gallery · Colour tokens · Save and share a theme · Liquid Glass · Motion | 14 |
+| Widgets | Mic and camera lights · Coding agent status · Claude Usage and Planner built in · Overflow button | 8 |
+| The app | Settings window · First-run setup · Open at login · Clean uninstaller · Diagnostics | 9 |
+
+**Overflow button:** on the page this sat with the extra-bar features. Here it means that our own items (the desktop strip and the widgets) fold behind a ⋯ when the bar runs out of room. That matters next to the notch on this MacBook.
+
+**Maybe (9), after v1:** Every item in one popup · Second bar at the pointer · Back up and restore settings · Command bar · A bar per display · Keep notifications clear · Edit the bar in place · Config file · Auto-updates. A few of these may come free with Thaw (search, the second bar at the pointer, copying settings files); Phase 0 will show which.
+
+**Skipped, but Thaw has them anyway:** groups, hotkeys, profiles (= presets), triggers (= automations), `thaw://` links, Zen mode (= clear-the-bar hotkey). We keep them, because ripping them out would make upstream merges harder. They can be left off in Settings.
+
+## Phase 0 results (2026-11-17)
+
+**The build:** Thaw `3.0.0-beta.6`, built as **Menubar** (`com.marcuslai.Menubar`) and installed at `/Applications/Menubar.app`.
+- It's signed by the free team `P7DV5ZUK9A` with no provisioning profile, so it never expires.
+- Updates are switched off with `#if MENUBAR` in `Constants.supportsSparkleUpdates`.
+- The App Group entitlement is dropped, so the Control Center controls show as off.
+- Build it with `Extras/build.sh` (`--launch` to start it).
+- Thaw files touched:
+  - `Thaw.xcodeproj`: 12 lines turned into switches that default to Thaw's values.
+  - `Thaw/Utilities/Constants.swift`: the updater switch.
+  - Three places that assumed the app ID starts with `com.stonerl.Thaw`. Each now also accepts our ID, and a normal Thaw build is unchanged:
+    - `CaptureService.serviceName`: without this the item-pictures helper was never found and Layout loaded empty;
+    - `ScreenCapture+Hosting.isOwnMenuBarSurface`: the wallpaper tint;
+    - `PositionStoreHygiene`.
+- **First launch done (2026-11-17):** permissions granted and hiding works.
+  - The Input menu replacement works, but Apple's original kept showing until its process was restarted (`killall TextInputMenuAgent`).
+  - Not fixed yet: `SingleInstanceRule` still only spots other copies under Thaw's ID, and the helper apps are still named "Thaw …".
+- **Not launched yet.** First launch asks for:
+  - Accessibility;
+  - Menu Bar Layout Access, where you pick the one file macOS 27 keeps the bar order in (Full Disk Access is offered only if you decline);
+  - Screen Recording, which is optional and gives item pictures and the wallpaper tint.
+
+**What Thaw already does for your 39 Wants:** 19 covered, 5 partly, 1 not checked, 14 left to build. Roughly 40 of the 77 effort points remain. Thaw covers 11 of the 16 fragile Wants, in full or in part.
+
+| | Wants |
+|---|---|
+| Covered | Hidden and Always Hidden · where new items land · hide system items · reveal on click/hover (plus scroll; re-hide by time, focus or smart) · beat the notch · show an item when its icon changes (switched on per item) · second bar · pictures of items (hidden items show a snapshot from when they were last visible, not a live feed) · open the real menu or panel · layout editor · reorder · spacing · keep the order · menu bar styles (tint, gradient, full/split/notch shapes, border, shadow) · follow light/dark · Liquid Glass · settings window · first-run setup · open at login |
+| Partly | Make room when revealing (only hides app menus, or sends overflow to the second bar) · spacers (width and colour, no text/emoji/symbol labels) · a style per desktop (per macOS Space, but AeroSpace keeps everything in one Space, see below) · save and share a theme (profiles export with their look, but there's no theme file of its own) · diagnostics (logs and repair tools, no crash list or health view) |
+| Not checked | Motion |
+| To build | All 7 desktop Wants · mic and camera lights · coding agent status · Claude Usage and Planner · overflow button · theme gallery · colour tokens · one-step uninstaller |
+
+**Maybes that came free:** the second bar at the pointer, and back up and restore (profile export plus layout backups). Search, per-display layouts and hand-editing the settings file are partly there.
+
+**Findings that change the design:**
+- **On macOS 27 items hide per app.** An item drawn by Menubar itself hides together with Menubar. To let the desktop strip and each widget hide and move on their own, each needs its own small helper app inside the bundle. Thaw already does this for its stand-ins for Apple's items (`packages/ThawExtras`, `scripts/assemble-extra-helper.sh`), and we copy that pattern.
+- **AeroSpace keeps every workspace in one macOS Space.** So Thaw's per-Space look and per-Space profiles never fire when you switch workspaces. Our desktops code tells Thaw's appearance which look to use on each AeroSpace workspace change.
+- **Thaw's look is stored as literal colours** (light, dark and static sets in `MenuBarAppearanceConfigurationV2`). There are no named tokens, so our theme layer owns the tokens and writes the colours into Thaw's configuration whenever the theme or appearance changes.
+- **Settings panes:** add one `.menubar` case in three of Thaw's files and route it to our own pane host, which holds our tabs.
+- **Where our Swift code goes:** `Thaw/` is a synchronized folder, so a new `Thaw/MenubarFork/` folder compiles without any project file edits (not `Thaw/Menubar/`: this Mac's disk ignores letter case, so that would merge into Thaw's own `Thaw/MenuBar/`). Our Swift code lives there, and `Extras/` keeps the build settings and scripts.
+
+## How it fits together
+
+- **Thaw's code is the core.** It keeps doing sections, the second bar, layout, spacing and the menu bar restyle.
+- **Our code lives in its own folders, separate from Thaw's:** Swift goes in `Thaw/MenubarFork/`, and build settings and scripts go in `Extras/`. We change as few Thaw files as possible: one hook to register our settings tabs and items, and one to hand our theme to its restyle. Upstream merges stay small.
+- **Desktops** show as one menu bar item of our own, so Thaw can hide and reorder it like any other item. It shows a numbered tile per AeroSpace workspace with its apps' icons, and the current one highlighted.
+  - Data comes from the `aerospace` CLI: list workspaces per monitor, list windows per workspace, switch workspace, and move a window to a workspace.
+  - Changes reach us through AeroSpace's workspace-change hook, so there is no polling.
+  - Window titles and Dock badges come through Accessibility, so desktops need no Screen Recording.
+  - Near the notch there is a compact mode: numbers only, with icons only on the current workspace.
+- **Themes** sit on top of Thaw's menu bar restyle.
+  - A theme is a set of colour tokens (light and dark pairs, plus gradients) saved as a JSON file. That makes "save and share" just a file.
+  - Thaw's bar background, the desktop strip and our widgets all use the same tokens.
+  - The gallery ships ready-made palettes such as Catppuccin, Nord and Gruvbox.
+  - A per-desktop style is keyed by AeroSpace workspace.
+  - Liquid Glass uses macOS 26's glass view, and motion follows Reduce Motion.
+- **Widgets:**
+  - Mic and camera lights use macOS's "device is running somewhere" flags for audio and camera devices.
+  - Coding agent status comes from Claude Code hooks (and Codex's notify setting) writing a small status file that we watch.
+  - Claude Usage and Planner: we draw their numbers ourselves. How we read their data is still open (see below).
+
+## Signing and permissions
+
+- It is signed by the free Personal Team (`P7DV5ZUK9A`), not sandboxed, with bundle ID prefix `com.marcuslai`. The bundle ID must differ from Thaw's, so the two don't share permissions or settings.
+- **No App Group means no provisioning profile, so no 7-day expiry**, the same as Bonsai. If it joins Claude Usage's or Planner's App Group, it gets a 7-day profile and has to be added to the `APPS` list in the DevSigningRefresh job.
+- Thaw's built-in updater gets switched off. Without a paid Developer ID it can't be used, and it would replace our build with upstream's.
+- It needs **Accessibility**, and **Screen Recording** for live pictures of items and for spotting icon changes. You grant these yourself in System Settings.
+- Run only one menu bar manager at a time. Two of them will fight over the item positions.
+
+## Phases
+
+0. **Fork and baseline:** done; see Phase 0 results.
+   - Our work is on the local `menubar` branch (one commit for Phase 0, one for Phase 1). `main` stays at Thaw's `3.0.0-beta.6`, and `upstream` points at thaw-app/Thaw. Nothing is pushed. A GitHub fork is public, so ask which account to use (marcusadspert or MarcusLai07) before making one.
+1. **Core gaps:**
+   - **Spacer labels: done (2026-11-17).**
+     - A spacer can show text, an emoji or an SF Symbol, and widens to fit.
+     - Code: `MenuBarSpacerManager.swift` (the model, with a `label` field old spacers decode without), plus `SpacerLabelControls.swift` beside the existing width and colour controls in Settings → Layout → Spacers.
+     - Tests: `MenuBarSpacerLabelTests`.
+   - **Widget helpers: done (2026-11-17).**
+     - Eight helper bundles, `<app id>.extra.widget1…8`, built by `scripts/wrap-extra-helpers.sh`. Each one hides and moves on its own.
+     - A feature calls `MenubarFork.widgets.claim("name") { event in … }`, then `update(widget, snapshot:, image:)` with a title, SF Symbol, picture (up to 22 pt high) and optional menu. It gets clicks (with the x position across the item) and menu choices back.
+     - The app writes `widgetN.json`/`.png` to `~/Library/Application Support/com.marcuslai.Menubar/StandIns/` and posts a distributed notification. The helper (`MenubarWidget.swift` in `packages/ThawExtras`) draws it.
+     - A feature keeps its widget number for good, so its place in the bar is kept. A new widget is placed right after Menubar's icon.
+     - Hidden check: `defaults write com.marcuslai.Menubar MenubarWidgetDemo -bool true`, then relaunch. Its right-click menu has "Remove the demo".
+     - Tests: `MenubarWidgetChannelTests`, and `MenubarWidgetSnapshotTests` in the helper package.
+     - Upstream's development branch adds a similar helper for its own Space indicator (commit `9a0482f8`). Ours stays separate, so the two merge side by side.
+   - **Make room when revealing: done and verified live (2026-11-17).**
+     - When a reveal won't fit, `MakeRoom` (`Thaw/MenubarFork/MakeRoom/`) conceals shown apps for that reveal only, using `concealItemTemporarily`. The reveal then goes inline instead of to the second bar.
+     - Shown items come back when the reveal ends, or after 2 s if it never starts.
+     - What it picks (pure and tested in `MakeRoomPlanTests`):
+       - whole apps, leftmost first, until the shortfall plus 8 pt is free;
+       - never Apple's items (one bundle draws the clock, Control Center and more), never Menubar's own, and never an app that also has a hidden item;
+       - if not enough can go, nothing is concealed and the second bar opens as before.
+     - Hook: one existing line in `MenuBarSection.show` (the overflow check). Switch: Settings → General → Menu bar behavior → "Make room when showing hidden items" (`MenubarMakeRoomWhenRevealing`).
+     - Checked live: on the laptop screen a reveal hid Claude Usage (21 pt short), showed all 10 hidden items inline, and brought Claude Usage back when they hid. On the external monitor everything fits, so it correctly stays out of the way.
+   - **How we build and check:**
+     - `Extras/build.sh` restarts Menubar when it was running.
+     - Strict lint: `sh scripts/lint.sh --strict`.
+     - App tests: `xcodebuild test … DISABLE_DIAMOND_PROBLEM_DIAGNOSTIC=YES` plus CI's unsigned flags; see `.github/workflows/ci.yml`.
+     - Files Thaw's lint already records as too long must keep their line counts. The one exception so far is the app delegate's recorded body length, bumped from 372 to 373 in `.swiftlint.baseline` for the start-up hook.
+     - Don't run the Homebrew SwiftFormat (0.64.7) over whole files: it reformats lines Thaw formats differently.
+2. **Desktops on AeroSpace:** tiles, switching, focusing a window, per-display workspaces, dragging an app icon onto another workspace, badges and magnify.
+3. **Themes:** tokens, gallery, save/share, follow light/dark, per-desktop style, Liquid Glass, motion.
+4. **Widgets:** mic and camera lights, coding agent status, Claude Usage and Planner, overflow.
+5. **The app:** our tabs in Settings, first-run setup (permissions, AeroSpace check, theme), one-step uninstaller, diagnostics pane.
+
+## Before Phase 2: AeroSpace (you set it up)
+
+- Install it with `brew install --cask nikitabobko/tap/aerospace` and grant it Accessibility.
+- It tiles windows by default. To try workspaces without tiling, use a starter config whose `on-window-detected` rule makes every window float.
+- AeroSpace runs its own workspaces instead of macOS desktops. Read its guide's notes on macOS settings (Mission Control / "Displays have separate Spaces") before turning anything off.
+
+## Risks
+
+- **Thaw 3 is beta.** The fork inherits its bugs until upstream fixes them. Merging is our call, but skipping merges means missing their macOS fixes.
+- **Merge cost grows with every Thaw file we touch.** We keep our changes in `Extras/` and the two hooks.
+- **AeroSpace changes daily window handling.** If it doesn't stick, desktops need a fallback on native macOS desktops, which means private calls and fragile.
+- **Space next to the notch is tight** on a 13.6" screen: the desktop strip, widgets and real items all compete for it.
+
+## Open questions
+
+- App name and bundle ID.
+- GitHub account for the fork (marcusadspert or MarcusLai07), or keep it local.
+- Claude Usage and Planner data, three ways:
+  - join their App Groups (needs the 7-day refresh job);
+  - have those apps also write a small snapshot file we read;
+  - read their group containers directly (macOS asks "access data from other apps").

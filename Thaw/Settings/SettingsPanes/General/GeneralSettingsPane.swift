@@ -29,6 +29,7 @@ struct GeneralSettingsPane: View {
                         "Make more room in the menu bar by hiding the current app menus if needed.",
                         more: "macOS requires \(Constants.displayName) to make itself visible in the Dock while this setting is in effect."
                     )
+                MakeRoomToggle()
                 Toggle("Right-click the menu bar for the \(Constants.displayName) menu", isOn: $advancedSettings.enableSecondaryContextMenu)
                     .annotation(
                         "Right-click an empty area of the menu bar to open a minimal version of \(Constants.displayName)'s menu.",

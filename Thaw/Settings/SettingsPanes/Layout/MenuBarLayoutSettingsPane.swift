@@ -317,7 +317,7 @@ private struct LayoutSpacersRows: View {
                     .accessibilityLabel("Remove this spacer")
                 }
             } label: {
-                Text("Spacer")
+                SpacerLabelControls(spacer: spacer, spacerManager: spacerManager)
             }
         }
 

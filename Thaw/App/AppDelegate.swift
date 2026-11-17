@@ -98,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             appState.permissions.diagLog.debug("Failed required permissions checks")
             appState.launch(withPermissions: false)
         }
-
+        MenubarFork.start(appState: appState)
         // Share the window's onboarding inputs so the delegate neither opens an empty window nor skips a needed one.
         let stage = OnboardingSequencer.stage(
             hasCompletedFirstLaunch: Defaults.bool(forKey: .hasCompletedFirstLaunch),
