@@ -357,7 +357,7 @@ public extension ScreenCapture {
             return true
         }
         guard let ownerBundleIdentifier else { return false }
-        return ownerBundleIdentifier.hasPrefix("com.stonerl.Thaw")
+        return ownerBundleIdentifier.hasPrefix("com.stonerl.Thaw") || ownerBundleIdentifier.hasPrefix(CaptureService.appBundleIdentifier)
     }
 
     /// The set of windows to exclude from a strip capture: foreign overlays

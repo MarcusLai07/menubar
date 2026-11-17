@@ -748,7 +748,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				ASSETCATALOG_COMPILER_SKIP_APP_STORE_DEPLOYMENT = YES;
-				CODE_SIGN_ENTITLEMENTS = Thaw/Thaw.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "$(THAW_APP_ENTITLEMENTS:default=Thaw/Thaw.entitlements)";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -772,10 +772,10 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = "3.0.0-beta.6";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.stonerl.Thaw$(THAW_BUNDLE_ID_SUFFIX)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(THAW_BUNDLE_ID_BASE:default=com.stonerl.Thaw)$(THAW_BUNDLE_ID_SUFFIX)";
 				INFOPLIST_KEY_CFBundleDisplayName = "Thaw$(THAW_PRODUCT_NAME_SUFFIX)";
 				PRODUCT_MODULE_NAME = Thaw;
-				PRODUCT_NAME = "Thaw$(THAW_PRODUCT_NAME_SUFFIX)";
+				PRODUCT_NAME = "$(THAW_PRODUCT_NAME_BASE:default=Thaw)$(THAW_PRODUCT_NAME_SUFFIX)";
 				THAW_BUNDLE_ID_SUFFIX = "";
 				THAW_PRODUCT_NAME_SUFFIX = "";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -794,7 +794,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				ASSETCATALOG_COMPILER_SKIP_APP_STORE_DEPLOYMENT = YES;
-				CODE_SIGN_ENTITLEMENTS = Thaw/Thaw.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "$(THAW_APP_ENTITLEMENTS:default=Thaw/Thaw.entitlements)";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -818,10 +818,10 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = "3.0.0-beta.6";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.stonerl.Thaw$(THAW_BUNDLE_ID_SUFFIX)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(THAW_BUNDLE_ID_BASE:default=com.stonerl.Thaw)$(THAW_BUNDLE_ID_SUFFIX)";
 				INFOPLIST_KEY_CFBundleDisplayName = "Thaw$(THAW_PRODUCT_NAME_SUFFIX)";
 				PRODUCT_MODULE_NAME = Thaw;
-				PRODUCT_NAME = "Thaw$(THAW_PRODUCT_NAME_SUFFIX)";
+				PRODUCT_NAME = "$(THAW_PRODUCT_NAME_BASE:default=Thaw)$(THAW_PRODUCT_NAME_SUFFIX)";
 				THAW_BUNDLE_ID_SUFFIX = "";
 				THAW_PRODUCT_NAME_SUFFIX = "";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -851,7 +851,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = "3.0.0-beta.6";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.stonerl.Thaw$(THAW_BUNDLE_ID_SUFFIX).MenuBarCaptureService";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(THAW_BUNDLE_ID_BASE:default=com.stonerl.Thaw)$(THAW_BUNDLE_ID_SUFFIX).MenuBarCaptureService";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -879,7 +879,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = "3.0.0-beta.6";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.stonerl.Thaw$(THAW_BUNDLE_ID_SUFFIX).MenuBarCaptureService";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(THAW_BUNDLE_ID_BASE:default=com.stonerl.Thaw)$(THAW_BUNDLE_ID_SUFFIX).MenuBarCaptureService";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -934,7 +934,7 @@
 		CC01A0002F80000000000007 /* Debug configuration for PBXNativeTarget "ThawControls" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = targets/ThawControls/ThawControls.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "$(THAW_CONTROLS_ENTITLEMENTS:default=targets/ThawControls/ThawControls.entitlements)";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 123;
@@ -952,7 +952,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = "3.0.0-beta.6";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.stonerl.Thaw$(THAW_BUNDLE_ID_SUFFIX).ThawControls";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(THAW_BUNDLE_ID_BASE:default=com.stonerl.Thaw)$(THAW_BUNDLE_ID_SUFFIX).ThawControls";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -966,7 +966,7 @@
 		CC01A0002F80000000000008 /* Release configuration for PBXNativeTarget "ThawControls" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = targets/ThawControls/ThawControls.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "$(THAW_CONTROLS_ENTITLEMENTS:default=targets/ThawControls/ThawControls.entitlements)";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 123;
@@ -984,7 +984,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = "3.0.0-beta.6";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.stonerl.Thaw$(THAW_BUNDLE_ID_SUFFIX).ThawControls";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(THAW_BUNDLE_ID_BASE:default=com.stonerl.Thaw)$(THAW_BUNDLE_ID_SUFFIX).ThawControls";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;

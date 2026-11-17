@@ -47,7 +47,12 @@ nonisolated enum Constants {
     /// macOS 27 preview builds use the alpha channel by default; Stable and
     /// Development remain available when those appcast items apply.
     static var supportsSparkleUpdates: Bool {
-        true
+        #if MENUBAR
+            // Menubar fork: updates come from our own merges, never Thaw's appcast.
+            false
+        #else
+            true
+        #endif
     }
 
     // swiftlint:enable force_unwrapping

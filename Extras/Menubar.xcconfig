@@ -1,0 +1,21 @@
+// Menubar build settings, layered over Thaw's project with
+// `xcodebuild -xcconfig Extras/Menubar.xcconfig` (see Extras/build.sh).
+//
+// Thaw's project file has a few switches added for this fork, each with
+// Thaw's own value as its default, so an upstream build is unchanged:
+// THAW_BUNDLE_ID_BASE, THAW_PRODUCT_NAME_BASE, THAW_APP_ENTITLEMENTS and
+// THAW_CONTROLS_ENTITLEMENTS.
+
+THAW_BUNDLE_ID_BASE = com.marcuslai.Menubar
+THAW_PRODUCT_NAME_BASE = Menubar
+
+// Free Personal Team. No App Group entitlement, so no provisioning
+// profile and no 7-day expiry. The App Group only fed the Control Center
+// controls, which show as off without it.
+DEVELOPMENT_TEAM = P7DV5ZUK9A
+CODE_SIGN_STYLE = Automatic
+THAW_APP_ENTITLEMENTS = Extras/Menubar.entitlements
+THAW_CONTROLS_ENTITLEMENTS = Extras/MenubarControls.entitlements
+
+// Lets our code and the few hooks in Thaw's files check `#if MENUBAR`.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) MENUBAR

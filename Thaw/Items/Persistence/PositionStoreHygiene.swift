@@ -108,7 +108,8 @@ enum PositionStoreHygiene {
         // Apple's own items come and go with OS features rather than with
         // anything installed, and Thaw's keys are rewritten by Thaw itself.
         guard !owner.hasPrefix("com.apple."),
-              !owner.hasPrefix("com.stonerl.Thaw")
+              !owner.hasPrefix("com.stonerl.Thaw"),
+              !owner.hasPrefix(ThawMenuBarIdentity.bundleIdentifier)
         else {
             return false
         }

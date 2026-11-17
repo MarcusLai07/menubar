@@ -19,13 +19,20 @@ public enum CaptureService {
     /// THAW_BUNDLE_ID_SUFFIX the build applies.
     public static let baseServiceBundleIdentifier = "com.stonerl.Thaw.MenuBarCaptureService"
 
+    /// The running app's own bundle identifier, also when asked from inside
+    /// the capture service, whose identifier is <app id>.MenuBarCaptureService.
+    public static var appBundleIdentifier: String {
+        let identifier = Bundle.main.bundleIdentifier ?? baseAppBundleIdentifier
+        let serviceComponent = baseServiceBundleIdentifier.dropFirst(baseAppBundleIdentifier.count)
+        return identifier.hasSuffix(serviceComponent) ? String(identifier.dropLast(serviceComponent.count)) : identifier
+    }
+
     /// Append the service component after the app's debug suffix, matching the helper's bundle ID.
     /// Appending the suffix after the service component causes XPC's "No such process" failure.
+    /// A build under another base ID (THAW_BUNDLE_ID_BASE) embeds the helper the same way,
+    /// as <app id>.MenuBarCaptureService, so any app ID works.
     public static func serviceName(forAppBundleIdentifier appBundleIdentifier: String?) -> String {
-        guard
-            let appBundleIdentifier,
-            appBundleIdentifier.hasPrefix(baseAppBundleIdentifier)
-        else {
+        guard let appBundleIdentifier, !appBundleIdentifier.isEmpty else {
             return baseServiceBundleIdentifier
         }
         let serviceComponent = baseServiceBundleIdentifier.dropFirst(baseAppBundleIdentifier.count)
