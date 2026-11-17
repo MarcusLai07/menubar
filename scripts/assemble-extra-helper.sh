@@ -3,15 +3,18 @@
 # Usage: assemble-extra-helper.sh <executable> <output dir> <parent bundle id> <role> [signing identity]
 set -euo pipefail
 exe=$1 out=$2 parent=$3 role=$4 identity=${5:--}
+# The Menubar fork sets THAW_HELPER_NAME_PREFIX (Extras/Menubar.xcconfig); the
+# app finds these bundles by the same names (ExtraHelperNames.prefix).
+prefix=${THAW_HELPER_NAME_PREFIX:-Thaw}
 case $role in
-  focus) name="Thaw Focus" symbol=moon ;;
-  timemachine) name="Thaw Time Machine" symbol=clock.arrow.trianglehead.counterclockwise.rotate.90 ;;
-  timer) name="Thaw Timer" symbol=timer ;;
-  airdrop) name="Thaw AirDrop" symbol=dot.radiowaves.left.and.right ;;
-  nowplaying) name="Thaw Now Playing" symbol=play.circle ;;
-  user) name="Thaw User Switcher" symbol=person.crop.circle ;;
-  textinput) name="Thaw Text Input" symbol=keyboard ;;
-  slot[1-6]) name="Thaw Stand-In ${role#slot}" symbol=square.dashed ;;
+  focus) name="$prefix Focus" symbol=moon ;;
+  timemachine) name="$prefix Time Machine" symbol=clock.arrow.trianglehead.counterclockwise.rotate.90 ;;
+  timer) name="$prefix Timer" symbol=timer ;;
+  airdrop) name="$prefix AirDrop" symbol=dot.radiowaves.left.and.right ;;
+  nowplaying) name="$prefix Now Playing" symbol=play.circle ;;
+  user) name="$prefix User Switcher" symbol=person.crop.circle ;;
+  textinput) name="$prefix Text Input" symbol=keyboard ;;
+  slot[1-6]) name="$prefix Stand-In ${role#slot}" symbol=square.dashed ;;
   workspaces) name="Workspaces" symbol=rectangle.3.group ;;
   lights) name="Mic & Camera" symbol=record.circle ;;
   *) echo "unknown role $role" >&2; exit 1 ;;

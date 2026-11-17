@@ -3,11 +3,17 @@
 //
 // Thaw's project file has a few switches added for this fork, each with
 // Thaw's own value as its default, so an upstream build is unchanged:
-// THAW_BUNDLE_ID_BASE, THAW_PRODUCT_NAME_BASE, THAW_APP_ENTITLEMENTS and
-// THAW_CONTROLS_ENTITLEMENTS.
+// THAW_BUNDLE_ID_BASE, THAW_PRODUCT_NAME_BASE, THAW_DISPLAY_NAME_BASE,
+// THAW_APP_ENTITLEMENTS and THAW_CONTROLS_ENTITLEMENTS.
 
 THAW_BUNDLE_ID_BASE = com.marcuslai.Menubar
 THAW_PRODUCT_NAME_BASE = Menubar
+// The name macOS shows for the app (process lists, System Settings) and its
+// Control Center controls. Thaw's code reads it as Constants.displayName.
+THAW_DISPLAY_NAME_BASE = Menubar
+// The helper apps inside it, "Menubar Focus", "Menubar Stand-In 1" and so on,
+// named by scripts/assemble-extra-helper.sh. ExtraHelperNames.prefix matches it.
+THAW_HELPER_NAME_PREFIX = Menubar
 
 // Free Personal Team. No App Group entitlement, so no provisioning
 // profile and no 7-day expiry. The App Group only fed the Control Center

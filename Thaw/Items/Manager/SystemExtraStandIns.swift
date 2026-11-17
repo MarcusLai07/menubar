@@ -57,13 +57,13 @@ enum SystemExtraStandIn: String, CaseIterable {
 
     private var bundleName: String {
         switch self {
-        case .focus: "Thaw Focus"
-        case .timeMachine: "Thaw Time Machine"
-        case .timer: "Thaw Timer"
-        case .airDrop: "Thaw AirDrop"
-        case .nowPlaying: "Thaw Now Playing"
-        case .userSwitcher: "Thaw User Switcher"
-        case .textInput: "Thaw Text Input"
+        case .focus: "\(ExtraHelperNames.prefix) Focus"
+        case .timeMachine: "\(ExtraHelperNames.prefix) Time Machine"
+        case .timer: "\(ExtraHelperNames.prefix) Timer"
+        case .airDrop: "\(ExtraHelperNames.prefix) AirDrop"
+        case .nowPlaying: "\(ExtraHelperNames.prefix) Now Playing"
+        case .userSwitcher: "\(ExtraHelperNames.prefix) User Switcher"
+        case .textInput: "\(ExtraHelperNames.prefix) Text Input"
         }
     }
 
