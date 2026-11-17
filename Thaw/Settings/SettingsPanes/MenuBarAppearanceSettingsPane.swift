@@ -11,10 +11,13 @@ struct MenuBarAppearanceSettingsPane: View {
     let appearanceManager: MenuBarAppearanceManager
 
     var body: some View {
-        MenuBarAppearanceEditor(
-            appearanceManager: appearanceManager,
-            location: .settings,
-            onDone: nil
-        )
+        VStack(spacing: 0) {
+            MenubarThemeGalleryView(appearanceManager: appearanceManager)
+            MenuBarAppearanceEditor(
+                appearanceManager: appearanceManager,
+                location: .settings,
+                onDone: nil
+            )
+        }
     }
 }

@@ -172,7 +172,22 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
      - Laptop-screen clicks haven't been confirmed separately.
    - **Still to do:** badges and magnify, and showing each display only its own desktops. Moving a window to another desktop has no clean public route (Mission Control's drag still works).
    - AeroSpace was uninstalled by Marcus on 2026-11-17 (`brew uninstall --cask aerospace`). `~/.aerospace.toml` and its Accessibility entry may still be around.
-3. **Themes:** tokens, gallery, save/share, follow light/dark, per-desktop style, Liquid Glass, motion.
+3. **Themes: first cut built (2026-11-17).** Code: `Thaw/MenubarFork/Themes/`. The gallery sits at the top of Settings → Appearance (`MenuBarAppearanceSettingsPane` wraps it above Thaw's editor).
+   - **Theme file (`.menubartheme`, JSON, `format: "menubar-theme"`):**
+     - light and dark tokens: `bar` (one colour, or a gradient's stops), `barOpacity`, `border`, `accent` (selected tiles), `tile`, `text`;
+     - optional `glass` (regular, clear, liquid, dynamic).
+   - **Applying:**
+     - Writes the bar tint and border into Thaw's light and dark partial configurations, and turns on follow-light/dark (`isDynamic`). The shape, shadow and margins stay the person's.
+     - "Only this desktop" uses Thaw's per-desktop override (`saveOverrideForActiveSpace`).
+     - "Default" restores Thaw's own look and plain tiles.
+   - **Tile colours:** Menubar's own tiles (the desktops strip) take accent, tile and text colours from the theme, sent in the widget snapshot (`colors`, light and dark hex). The helper picks by the menu bar's appearance, and the text on the accent is black or white for WCAG contrast.
+   - **Gallery:** Default, Catppuccin, Nord, Gruvbox, Tokyo Night, Rosé Pine, Solarized, Sunset (gradient) and Clear Glass (Liquid Glass).
+   - **Save and share:** Save Theme… writes the current look as a theme file, and Open Theme… applies one.
+   - Tests: `MenubarThemeTests` (6). 32 app tests and 14 helper tests pass.
+   - **Not done yet:**
+     - **Motion:** its pick was about popups, which were skipped. Left out unless Marcus wants it.
+     - **Cycling themes live.**
+   - **Checked live (2026-11-17):** Marcus tried themes and said they look good.
 4. **Widgets:** mic and camera lights, coding agent status, Claude Usage and Planner, overflow.
 5. **The app:** our tabs in Settings, first-run setup (permissions, AeroSpace check, theme), one-step uninstaller, diagnostics pane.
 

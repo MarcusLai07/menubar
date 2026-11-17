@@ -46,6 +46,15 @@ nonisolated struct MenubarWidgetSegment: Codable, Equatable {
     }
 }
 
+/// Theme colours for a widget's tiles, each as [light, dark] hex. Must match
+/// the helper's copy (MenubarWidgetSegments.swift).
+nonisolated struct MenubarWidgetColors: Codable, Equatable {
+    var accent: [String]
+    var tile: [String]
+    var text: [String]
+    var selectedText: [String]
+}
+
 /// What the Menubar fork shows in one of its own items. Must match the
 /// helper's copy in packages/ThawExtras (MenubarWidget.swift); the JSON keys
 /// are a format shared between two processes, so keep them.
@@ -60,9 +69,11 @@ nonisolated struct MenubarWidgetSnapshot: Codable, Equatable {
     var menu: [MenubarWidgetMenuEntry]?
     /// With tiles, a click reports the tile and a right-click opens the menu.
     var segments: [MenubarWidgetSegment]?
+    /// The theme's tile colours; nil draws tiles in the menu bar's own colours.
+    var colors: MenubarWidgetColors?
 
     enum CodingKeys: String, CodingKey {
-        case title, symbol, toolTip, menu, segments
+        case title, symbol, toolTip, menu, segments, colors
         case hasImage = "image"
         case isTemplate = "template"
     }

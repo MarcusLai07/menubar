@@ -40,9 +40,11 @@ struct MenubarWidgetSnapshot: Codable, Equatable {
     var menu: [MenubarWidgetMenuEntry]?
     /// With tiles, a click reports the tile and a right-click opens the menu.
     var segments: [MenubarWidgetSegment]?
+    /// The theme's tile colours; nil draws tiles in the menu bar's own colours.
+    var colors: MenubarWidgetColors?
 
     enum CodingKeys: String, CodingKey {
-        case title, symbol, toolTip, menu, segments
+        case title, symbol, toolTip, menu, segments, colors
         case hasImage = "image"
         case isTemplate = "template"
     }
@@ -181,7 +183,7 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
             let layout = MenubarWidgetSegmentRenderer.layout(segments)
             segmentLayout = layout
             button.title = ""
-            button.image = MenubarWidgetSegmentRenderer.image(segments, layout: layout)
+            button.image = MenubarWidgetSegmentRenderer.image(segments, layout: layout, colors: snapshot?.colors)
             button.imagePosition = .imageOnly
             statusItem.menu = nil
             observeAppearance(of: button)

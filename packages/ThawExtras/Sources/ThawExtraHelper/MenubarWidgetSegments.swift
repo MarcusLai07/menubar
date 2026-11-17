@@ -26,6 +26,38 @@ struct MenubarWidgetSegment: Codable, Equatable {
     }
 }
 
+/// Theme colours for the tiles, each as [light, dark] hex. Must match the app's copy.
+struct MenubarWidgetColors: Codable, Equatable {
+    var accent: [String]
+    var tile: [String]
+    var text: [String]
+    var selectedText: [String]
+
+    /// The colour for the appearance being drawn, or nil when it can't be read.
+    func resolve(_ pair: [String], isDark: Bool) -> NSColor? {
+        let hex = pair.count > 1 && isDark ? pair[1] : pair.first
+        return hex.flatMap(Self.color)
+    }
+
+    static func color(_ hex: String) -> NSColor? {
+        var text = hex.trimmingCharacters(in: .whitespaces)
+        if text.hasPrefix("#") {
+            text.removeFirst()
+        }
+        guard text.count == 6 || text.count == 8, let value = UInt64(text, radix: 16) else {
+            return nil
+        }
+        let hasAlpha = text.count == 8
+        let component = { (shift: UInt64) in CGFloat((value >> shift) & 0xFF) / 255 }
+        return NSColor(
+            srgbRed: component(hasAlpha ? 24 : 16),
+            green: component(hasAlpha ? 16 : 8),
+            blue: component(hasAlpha ? 8 : 0),
+            alpha: hasAlpha ? component(0) : 1
+        )
+    }
+}
+
 /// Where each tile and icon sits, so a click can be matched to them.
 struct MenubarWidgetSegmentLayout: Equatable {
     struct Tile: Equatable {
@@ -123,11 +155,17 @@ enum MenubarWidgetSegmentRenderer {
 
     /// The colours resolve when AppKit draws the image, against the button's
     /// appearance, so the tiles follow a light or dark menu bar.
-    static func image(_ segments: [MenubarWidgetSegment], layout: MenubarWidgetSegmentLayout) -> NSImage {
+    static func image(
+        _ segments: [MenubarWidgetSegment],
+        layout: MenubarWidgetSegmentLayout,
+        colors: MenubarWidgetColors? = nil
+    ) -> NSImage {
         let icons = segments.map { ($0.icons ?? []).map(icon(for:)) }
         let image = NSImage(size: NSSize(width: max(layout.width, 1), height: MenubarWidgetSegmentLayout.height), flipped: false) { _ in
+            let isDark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let palette = Palette(colors: colors, isDark: isDark)
             for (segment, (tile, tileIcons)) in zip(segments, zip(layout.tiles, icons)) {
-                draw(segment, tile: tile, icons: tileIcons)
+                draw(segment, tile: tile, icons: tileIcons, palette: palette)
             }
             return true
         }
@@ -135,19 +173,35 @@ enum MenubarWidgetSegmentRenderer {
         return image
     }
 
-    private static func draw(_ segment: MenubarWidgetSegment, tile: MenubarWidgetSegmentLayout.Tile, icons: [NSImage?]) {
+    /// The tile colours: the theme's when there is one, else the menu bar's own.
+    private struct Palette {
+        var accent = NSColor.labelColor.withAlphaComponent(0.85)
+        var tile = NSColor.labelColor.withAlphaComponent(0.12)
+        var text = NSColor.labelColor
+        var selectedText = NSColor.windowBackgroundColor
+
+        init(colors: MenubarWidgetColors?, isDark: Bool) {
+            guard let colors else { return }
+            accent = colors.resolve(colors.accent, isDark: isDark) ?? accent
+            tile = colors.resolve(colors.tile, isDark: isDark) ?? tile
+            text = colors.resolve(colors.text, isDark: isDark) ?? text
+            selectedText = colors.resolve(colors.selectedText, isDark: isDark) ?? selectedText
+        }
+    }
+
+    private static func draw(_ segment: MenubarWidgetSegment, tile: MenubarWidgetSegmentLayout.Tile, icons: [NSImage?], palette: Palette) {
         if tile.isDivider {
-            NSColor.labelColor.withAlphaComponent(0.3).setFill()
+            palette.text.withAlphaComponent(0.3).setFill()
             NSRect(x: tile.frame.midX - 0.5, y: 3, width: 1, height: tile.frame.height - 6).fill()
             return
         }
         let selected = segment.isSelected == true
-        (selected ? NSColor.labelColor.withAlphaComponent(0.85) : NSColor.labelColor.withAlphaComponent(0.12)).setFill()
+        (selected ? palette.accent : palette.tile).setFill()
         NSBezierPath(roundedRect: tile.frame, xRadius: 5, yRadius: 5).fill()
         if let title = segment.title, let frame = tile.titleFrame {
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: titleFont,
-                .foregroundColor: selected ? NSColor.windowBackgroundColor : NSColor.labelColor,
+                .foregroundColor: selected ? palette.selectedText : palette.text,
             ]
             let size = (title as NSString).size(withAttributes: attributes)
             (title as NSString).draw(at: NSPoint(x: frame.minX, y: frame.midY - size.height / 2), withAttributes: attributes)

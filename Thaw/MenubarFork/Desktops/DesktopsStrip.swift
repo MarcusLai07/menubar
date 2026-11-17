@@ -137,7 +137,8 @@ final class DesktopsStrip {
         widgets.update(widget, snapshot: MenubarWidgetSnapshot(
             toolTip: String(localized: "Desktops"),
             menu: DesktopsStripModel.menu(for: desktops, missingShortcuts: isMissingShortcuts),
-            segments: DesktopsStripModel.segments(for: desktops)
+            segments: DesktopsStripModel.segments(for: desktops),
+            colors: MenubarThemes.widgetColors
         ))
     }
 
