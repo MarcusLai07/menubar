@@ -29,9 +29,10 @@ enum MenubarLeftBarContent {
 /// Widgets placed on the left side of the menu bar.
 ///
 /// macOS only gives status items the right side, so these are drawn in a
-/// panel per display, just above the menu bar, right after the frontmost
-/// app's menus. The real menu bar stays as it is. Each display's panel shows
-/// that display's own content (its own desktops, for Workspaces).
+/// panel per display, just above the menu bar, at a set distance from the
+/// left edge (Settings › Widgets), so they stay put whichever app is in front.
+/// The real menu bar stays as it is. Each display's panel shows that
+/// display's own content (its own desktops, for Workspaces).
 @MainActor
 final class MenubarLeftBar {
     struct Entry {
@@ -47,6 +48,13 @@ final class MenubarLeftBar {
     /// What each display's panel was last laid out from, so an unchanged
     /// refresh costs a comparison instead of new views.
     private var laidOutFrom: [CGDirectDisplayID: String] = [:]
+
+    /// The panel's distance from each display's left edge, in points.
+    static let distanceKey = "menubarLeftBarDistance"
+
+    static var distance: CGFloat {
+        CGFloat(UserDefaults.standard.object(forKey: distanceKey) as? Double ?? MenubarLeftBarPlacement.defaultDistance)
+    }
 
     func set(_ kind: MenubarWidgetKind, _ entry: Entry) {
         entries[kind] = entry
@@ -127,9 +135,10 @@ final class MenubarLeftBar {
         let compact = ordered.compactMap { kind, entry in entry.content(screen, true).map { (kind, $0, entry.onEvent) } }
         let height = screen.getMenuBarHeightEstimate()
         let menusEnd = screen.getApplicationMenuFrame()?.maxX
+        let distance = Self.distance
         let inputs = [
             full.map { Self.signature($0.1) }.joined(separator: "|"),
-            "\(String(describing: menusEnd))", "\(screen.frame)", "\(height)",
+            "\(String(describing: menusEnd))", "\(screen.frame)", "\(height)", "\(distance)",
             shades[display]?.rawValue ?? "",
         ].joined(separator: "#")
         if inputs == laidOutFrom[display], panels[display]?.isVisible == true {
@@ -140,15 +149,15 @@ final class MenubarLeftBar {
         let compactView = MenubarLeftBarView(items: compact.map { .init(kind: $0.0, content: $0.1, onEvent: $0.2) })
         let fullWidth = NSHostingView(rootView: fullView).fittingSize.width
         let compactWidth = NSHostingView(rootView: compactView).fittingSize.width
-        guard !full.isEmpty,
-              let placement = MenubarLeftBarPlacement.place(
-                  screenFrame: screen.frame,
-                  menuBarHeight: height,
-                  appMenusMaxX: menusEnd,
-                  notchMinX: screen.frameOfNotch?.minX,
-                  fullWidth: fullWidth,
-                  compactWidth: compactWidth
-              )
+        guard !full.isEmpty, let placement = MenubarLeftBarPlacement.place(
+            screenFrame: screen.frame,
+            menuBarHeight: height,
+            appMenusMaxX: menusEnd,
+            notchMinX: screen.frameOfNotch?.minX,
+            distance: distance,
+            fullWidth: fullWidth,
+            compactWidth: compactWidth
+        )
         else {
             panels[display]?.orderOut(nil)
             return
@@ -156,18 +165,19 @@ final class MenubarLeftBar {
         let panel = panels[display] ?? makePanel()
         panels[display] = panel
         panel.appearance = shades[display].flatMap(NSAppearance.init(named:))
-        // The tiles centred in the full height of the bar. Left to size the window,
-        // the hosting view shrinks the panel to the tiles' own 18 pt, pinned to the
-        // top of the screen, so they sit above the menu titles.
-        let hosting = NSHostingView(
-            rootView: (placement.compact ? compactView : fullView)
-                .frame(width: placement.frame.width, height: placement.frame.height)
-        )
-        hosting.sizingOptions = []
-        panel.contentView = hosting
+        panel.contentView = Self.host(placement.compact ? compactView : fullView, in: placement.frame.size)
         panel.setFrame(placement.frame, display: true)
         panel.orderFrontRegardless()
         readShadeIfNeeded(screen)
+    }
+
+    /// The tiles centred in the full height of the bar. Left to size the window,
+    /// the hosting view shrinks the panel to the tiles' own 18 pt, pinned to the
+    /// top of the screen, so they sit above the menu titles.
+    private static func host(_ view: MenubarLeftBarView, in size: CGSize) -> NSView {
+        let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        hosting.sizingOptions = []
+        return hosting
     }
 
     /// What content shows, as text, for telling a change from a repeat.
@@ -225,26 +235,36 @@ nonisolated enum MenubarLeftBarPlacement {
     static let gapAfterMenus: CGFloat = 14
     /// Room kept before the notch.
     static let notchClearance: CGFloat = 10
+    /// Clears most apps' menus on a wide display.
+    static let defaultDistance: CGFloat = 640
+    static let distanceRange: ClosedRange<CGFloat> = 200 ... 1400
 
-    /// The panel's frame, right after the app menus and short of the notch
-    /// (or the middle of a display without one), and whether it had to fold
-    /// to fit. Nil when not even the folded content fits.
+    /// The panel's frame, and whether it had to fold to fit. Nil when it would
+    /// cover the app's menus even folded.
+    ///
+    /// It sits distance from the display's left edge whichever app is in
+    /// front, so it doesn't jump on app switches. It moves left only to stay
+    /// short of the notch (or the middle of a display without one), so on a
+    /// notched display it rests against the notch. When the app's menus reach
+    /// it, it folds to numbers if that clears them (folded, it rests closer to
+    /// the notch), and otherwise hides until a shorter app comes forward.
     static func place(
         screenFrame: CGRect,
         menuBarHeight: CGFloat,
         appMenusMaxX: CGFloat?,
         notchMinX: CGFloat?,
+        distance: CGFloat,
         fullWidth: CGFloat,
         compactWidth: CGFloat
     ) -> (frame: CGRect, compact: Bool)? {
-        let start = (appMenusMaxX ?? screenFrame.minX + 60) + gapAfterMenus
         let limit = notchMinX.map { $0 - notchClearance } ?? screenFrame.midX
+        let menusEnd = (appMenusMaxX ?? screenFrame.minX + 60) + gapAfterMenus
         let y = screenFrame.maxY - menuBarHeight
-        if start + fullWidth <= limit {
-            return (CGRect(x: start, y: y, width: fullWidth, height: menuBarHeight), false)
-        }
-        if start + compactWidth <= limit {
-            return (CGRect(x: start, y: y, width: compactWidth, height: menuBarHeight), true)
+        for (width, compact) in [(fullWidth, false), (compactWidth, true)] {
+            let x = min(screenFrame.minX + distance, limit - width)
+            if x >= menusEnd {
+                return (CGRect(x: x, y: y, width: width, height: menuBarHeight), compact)
+            }
         }
         return nil
     }

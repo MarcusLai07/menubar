@@ -9,11 +9,16 @@ import SwiftUI
 import ThawUI
 
 /// Settings › Widgets: Menubar's own widgets, each added or removed and
-/// placed on the left after the app menus or on the right with the menu
-/// bar's items, as in StableBar.
+/// placed on the left, at a set spot past the app menus, or on the right
+/// with the menu bar's items, as in StableBar.
 struct MenubarWidgetsSettingsPane: View {
     @Bindable private var workspaces = MenubarFork.desktops
     @Bindable private var lights = MenubarFork.lights
+    @AppStorage(MenubarLeftBar.distanceKey) private var leftDistance = Double(MenubarLeftBarPlacement.defaultDistance)
+
+    private var usesLeftSide: Bool {
+        (workspaces.isEnabled && workspaces.position == .left) || (lights.isEnabled && lights.position == .left)
+    }
 
     var body: some View {
         ThawForm {
@@ -38,9 +43,39 @@ struct MenubarWidgetsSettingsPane: View {
                     MenubarWidgetPositionPicker(position: $lights.position)
                 }
             }
+            if usesLeftSide {
+                ThawSection("Left Side") {
+                    leftSpot
+                }
+            }
         }
         .task {
             workspaces.refresh()
+        }
+    }
+
+    /// Where the left-side widgets sit, the same on every display.
+    private var leftSpot: some View {
+        LabeledContent("Distance from the left") {
+            HStack(spacing: 8) {
+                Slider(
+                    value: $leftDistance,
+                    in: Double(MenubarLeftBarPlacement.distanceRange.lowerBound) ... Double(MenubarLeftBarPlacement.distanceRange.upperBound),
+                    step: 20
+                )
+                .frame(width: 200)
+                Text(verbatim: "\(Int(leftDistance)) pt")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 56, alignment: .trailing)
+            }
+        }
+        .annotation(
+            "The left-side widgets stay at this spot whichever app is in front. Past the end of most apps' menus is best.",
+            more: "On a display with a notch they stop just short of it. When an app's menus reach them, they fold to numbers or hide until you switch to a shorter one."
+        )
+        .onChange(of: leftDistance) {
+            MenubarFork.leftBar.refresh()
         }
     }
 
@@ -94,13 +129,13 @@ struct MenubarWidgetsSettingsPane: View {
     }
 }
 
-/// Left after the app menus, or right with the menu bar's items.
+/// Left at a set spot, or right with the menu bar's items.
 private struct MenubarWidgetPositionPicker: View {
     @Binding var position: MenubarWidgetPosition
 
     var body: some View {
         Picker("Position", selection: $position) {
-            Text("Left, after the app menus").tag(MenubarWidgetPosition.left)
+            Text("Left, at a set spot").tag(MenubarWidgetPosition.left)
             Text("Right, with the menu bar items").tag(MenubarWidgetPosition.right)
         }
         .pickerStyle(.menu)
