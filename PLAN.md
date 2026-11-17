@@ -235,6 +235,8 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
      - requires the new app to meet the running copy's designated requirement: same bundle ID, same Apple Development certificate;
      - moves the running copy to the Trash, puts the new one in its place, and restarts with Thaw's own restart.
    - **Settings:** About's update card and the Privacy page's network section. Settings runs in a process of its own, so it reads the updater's state from a file and sends commands as distributed notifications.
+   - **Released:** 0.1.0, then 0.1.1. 0.1.0's updater looked for `gh` only in Homebrew's folders and missed Marcus's `~/.local/bin/gh`.
+   - **Tested (2026-11-18):** a copy marked 0.0.9 found 0.1.1, downloaded it, checked it, swapped itself and restarted as 0.1.1 in about 4 seconds; its helpers came back. `/Applications/Menubar.app` is 0.1.1. 10 new tests (`MenubarUpdatesTests`) pass; so do Thaw's network inventory and navigation tests, and strict lint.
 
 ## Before Phase 2: AeroSpace (you set it up)
 
