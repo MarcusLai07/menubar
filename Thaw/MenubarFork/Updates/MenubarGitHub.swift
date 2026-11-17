@@ -26,7 +26,7 @@ nonisolated struct MenubarGitHub: Sendable {
                 if signedIn {
                     String(localized: "No release found in \(repository). Releases are published with Extras/release.sh.")
                 } else {
-                    String(localized: "Can't see \(repository). It's private: install the GitHub CLI and sign in with “gh auth login”.")
+                    String(localized: "Can't see \(repository). It's private: Menubar needs the GitHub CLI (gh) in ~/.local/bin or Homebrew's folder, signed in with “gh auth login”.")
                 }
             case .signInExpired:
                 String(localized: "The GitHub CLI's sign-in was refused. Sign in again with “gh auth login”.")
@@ -122,8 +122,19 @@ private final nonisolated class RedirectWithoutToken: NSObject, URLSessionTaskDe
 
 /// The GitHub CLI, for the token it keeps in the keychain.
 nonisolated enum GitHubCLI {
-    /// Where Homebrew puts gh. Apps don't get the shell's PATH.
-    static let candidates = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"]
+    /// Where gh gets installed: by hand into ~/.local/bin, by Homebrew, or by
+    /// Nix. Apps don't get the shell's PATH, so these are looked at in turn.
+    static var candidates: [String] {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return [
+            "\(home)/.local/bin/gh",
+            "/opt/homebrew/bin/gh",
+            "/usr/local/bin/gh",
+            "\(home)/bin/gh",
+            "\(home)/.nix-profile/bin/gh",
+            "/run/current-system/sw/bin/gh",
+        ]
+    }
 
     static var executable: URL? {
         candidates.first { FileManager.default.isExecutableFile(atPath: $0) }.map { URL(filePath: $0) }

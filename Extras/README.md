@@ -33,7 +33,7 @@ It downloads the release zip, checks the app's signature and quits a running cop
 
 If any step fails, nothing is replaced and About shows why. A copy in the Trash can be put back to roll back.
 
-**Needs:** the GitHub CLI from Homebrew (`/opt/homebrew/bin/gh`), signed in to an account that can see the repository. Menubar asks `gh` for the token on each check and doesn't store it. The update check is Menubar's only network call. It's listed on the Privacy page with its switch.
+**Needs:** the GitHub CLI, signed in to an account that can see the repository. Apps don't get the shell's PATH, so Menubar looks for `gh` in `~/.local/bin`, Homebrew's folders and Nix's. Menubar asks `gh` for the token on each check and doesn't store it. The update check is Menubar's only network call. It's listed on the Privacy page with its switch.
 
 ## Release
 
