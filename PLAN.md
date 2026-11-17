@@ -12,7 +12,7 @@ Drafted 2026-11-17 from the picks on the "Pick your menu bar" page (claude.ai ar
 |---|---|---|
 | Architecture | **Manager**: the real macOS menu bar stays visible. There is no permanent extra bar and no replacement bar. | All 39 Wants work inside the real bar. Every "hide the macOS bar" feature was skipped, so StableBar's macOS 27.2 panel bug can't happen here. |
 | Base | **Fork Thaw** ([thaw-app/Thaw](https://github.com/thaw-app/Thaw), GPL-3.0, Swift/SwiftUI, an Ice fork with 12.8k stars) | Thaw already maintains the fragile core: hiding, the second bar and layout. Thaw 3 targets macOS 27 and is in beta. We merge upstream fixes only when we choose to. |
-| Desktops | **AeroSpace from the start** | AeroSpace has a documented command-line tool for listing, switching and moving windows, where macOS desktops need private calls. Moving a window to another desktop only works with a tiling window manager anyway. |
+| Desktops | **macOS desktops** (changed 2026-11-17; AeroSpace was tried first) | AeroSpace's workspaces sat beside macOS desktops instead of replacing them, which didn't match how Marcus uses Mission Control. |
 
 The "second bar" you picked is the on-demand bar of hidden items (Bartender Bar / Thaw Bar). It only appears when called up. The permanent bar under the menu bar was a Skip, and that is consistent with this.
 
@@ -149,7 +149,29 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
      - App tests: `xcodebuild test … DISABLE_DIAMOND_PROBLEM_DIAGNOSTIC=YES` plus CI's unsigned flags; see `.github/workflows/ci.yml`.
      - Files Thaw's lint already records as too long must keep their line counts. The one exception so far is the app delegate's recorded body length, bumped from 372 to 373 in `.swiftlint.baseline` for the start-up hook.
      - Don't run the Homebrew SwiftFormat (0.64.7) over whole files: it reformats lines Thaw formats differently.
-2. **Desktops on AeroSpace:** tiles, switching, focusing a window, per-display workspaces, dragging an app icon onto another workspace, badges and magnify.
+2. **Desktops: macOS desktops, first cut built (2026-11-17).** AeroSpace was tried and dropped the same day. It runs its own workspaces beside macOS desktops, can't see windows on other macOS desktops, and tiled everything when its config failed to load. Marcus thinks in Mission Control desktops, so the strip follows those.
+   - Code: `Thaw/MenubarFork/Desktops/`. Settings → General → Desktops (`menubarDesktopsEnabled`, on by default).
+   - **Reading:**
+     - Uses Thaw's own private window-server wrappers in `Bridging`: `getManagedSpaces`, `isSpaceFullscreen`, `getCurrentSpaceID(for:)` and `getSpaceList(for:)`.
+     - Each ordinary app window (from the `CGWindowList` "all windows" list) is assigned to its desktop.
+     - Desktops are numbered across displays as Mission Control does. Full-screen spaces get no number.
+   - **Switching:**
+     - A tile presses macOS's own "Switch to Desktop N" shortcut, read from `com.apple.symbolichotkeys` (hotkeys 118–133). Those start off, so Settings and the strip's menu point to Keyboard Shortcuts.
+     - If a desktop's shortcut is off, the tile opens Mission Control instead.
+     - A click anywhere on a desktop's tile, icons included, switches to it (changed on Marcus's feedback). A full-screen tile activates its app.
+     - Menubar can set the shortcuts up itself (Set Up Shortcuts in Settings, or in the strip's menu) on ⌃⌥⌘ plus a number, so a browser keeps ⌃1–⌃4. It writes `com.apple.symbolichotkeys` and applies the change with `activateSettings -u`, keeping any desktop shortcut the person set and every other hotkey. "Set up new desktops automatically" is opt-in.
+     - Marcus set them up on 2026-11-17: Desktops 1–4 are on ⌃⌥⌘1–4. The shortcut list offered four entries, which confirms desktops are numbered across displays.
+   - **The strip:** a widget drawn as tiles (desktop number plus up to four app icons). The desktop showing on each display is filled in, and displays are split by a divider.
+   - **The menu:** a right-click lists windows by desktop (titles need Screen Recording), plus Open Mission Control.
+   - **Updates:** on Space changes, app launch/quit/activate, and every 3 s.
+   - **Widget tiles:** helpers draw a row of tiles (`segments` in the snapshot, in the menu bar's own light or dark colours) and report the tile and icon clicked. A right-click opens the widget's menu.
+   - Checked: the tiles matched Mission Control on 2026-11-17 (three desktops on the W270, one on the laptop). 23 app tests and 16 helper tests pass.
+   - **Verified live (2026-11-17):** each tile switches to its own desktop.
+   - **macOS 27 click quirk:** a status item's click reaches its app as if at the button's centre (`locationInWindow` is always the middle), so the helper places tile clicks by `NSEvent.mouseLocation` against the button's on-screen frame.
+     - On another display's menu bar, the mirrored item is assumed to sit the same distance from that display's right edge.
+     - Laptop-screen clicks haven't been confirmed separately.
+   - **Still to do:** badges and magnify, and showing each display only its own desktops. Moving a window to another desktop has no clean public route (Mission Control's drag still works).
+   - AeroSpace was uninstalled by Marcus on 2026-11-17 (`brew uninstall --cask aerospace`). `~/.aerospace.toml` and its Accessibility entry may still be around.
 3. **Themes:** tokens, gallery, save/share, follow light/dark, per-desktop style, Liquid Glass, motion.
 4. **Widgets:** mic and camera lights, coding agent status, Claude Usage and Planner, overflow.
 5. **The app:** our tabs in Settings, first-run setup (permissions, AeroSpace check, theme), one-step uninstaller, diagnostics pane.

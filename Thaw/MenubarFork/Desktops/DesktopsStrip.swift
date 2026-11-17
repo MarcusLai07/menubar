@@ -1,0 +1,209 @@
+//
+//  DesktopsStrip.swift
+//  Project: Thaw
+//
+//  Copyright (Thaw) © 2026 Toni Förster
+//  Licensed under the GNU GPLv3
+
+import AppKit
+import Observation
+
+/// The desktops strip: your macOS desktops as tiles with their apps' icons,
+/// in a Menubar widget. A click anywhere on a tile switches to that desktop,
+/// and a right-click lists every window by desktop.
+@MainActor
+@Observable
+final class DesktopsStrip {
+    static let enabledKey = "menubarDesktopsEnabled"
+    /// Whether new desktops get a shortcut without asking. Off until turned on.
+    static let autoShortcutsKey = "menubarDesktopsAutoShortcuts"
+    static let feature = "desktops"
+    /// Catches windows opening, closing or moving between desktops, which
+    /// macOS sends no notification for.
+    private static let refreshInterval: Duration = .seconds(3)
+
+    /// Desktop numbers whose "Switch to Desktop" shortcut is on.
+    private(set) var enabledShortcuts: Set<Int> = []
+    private(set) var desktopNumbers: [Int] = []
+
+    @ObservationIgnored private weak var widgets: MenubarWidgets?
+    @ObservationIgnored private var widget: Int?
+    @ObservationIgnored private var desktops: [MacDesktop] = []
+    @ObservationIgnored private var refreshLoop: Task<Void, Never>?
+    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+    @ObservationIgnored private var enabledObserver: NSKeyValueObservation?
+    /// Desktops already tried automatically, so a write that doesn't take isn't retried every refresh.
+    @ObservationIgnored private var autoSetUpTried: Set<Int> = []
+
+    var isEnabled: Bool {
+        get {
+            access(keyPath: \.isEnabled)
+            return UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+        }
+        set {
+            withMutation(keyPath: \.isEnabled) {
+                UserDefaults.standard.set(newValue, forKey: Self.enabledKey)
+            }
+            applyEnabled()
+        }
+    }
+
+    var setsUpNewDesktops: Bool {
+        get {
+            access(keyPath: \.setsUpNewDesktops)
+            return UserDefaults.standard.bool(forKey: Self.autoShortcutsKey)
+        }
+        set {
+            withMutation(keyPath: \.setsUpNewDesktops) {
+                UserDefaults.standard.set(newValue, forKey: Self.autoShortcutsKey)
+            }
+            if newValue {
+                setUpShortcuts()
+            }
+        }
+    }
+
+    /// Whether some desktop can't be switched to from the strip yet.
+    var isMissingShortcuts: Bool {
+        desktopNumbers.contains { !enabledShortcuts.contains($0) }
+    }
+
+    /// Called in the main app only. The General pane can run in a separate
+    /// Settings process, where the strip just reports the shortcuts; this
+    /// hears the switch flipped there.
+    func start(widgets: MenubarWidgets) {
+        self.widgets = widgets
+        enabledObserver = UserDefaults.standard.observe(\.menubarDesktopsEnabled) { [weak self] _, _ in
+            Task { @MainActor in self?.applyEnabled() }
+        }
+        applyEnabled()
+    }
+
+    // MARK: Showing
+
+    private func applyEnabled() {
+        if isEnabled {
+            show()
+        } else {
+            hide()
+        }
+    }
+
+    private func show() {
+        guard widget == nil, let widgets else { return }
+        widget = widgets.claim(Self.feature) { [weak self] event in
+            self?.handle(event)
+        }
+        let center = NSWorkspace.shared.notificationCenter
+        let names: [Notification.Name] = [
+            NSWorkspace.activeSpaceDidChangeNotification,
+            NSWorkspace.didActivateApplicationNotification,
+            NSWorkspace.didLaunchApplicationNotification,
+            NSWorkspace.didTerminateApplicationNotification,
+        ]
+        observers = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.refresh() }
+            }
+        }
+        refreshLoop = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.refresh()
+                try? await Task.sleep(for: Self.refreshInterval)
+            }
+        }
+    }
+
+    private func hide() {
+        refreshLoop?.cancel()
+        refreshLoop = nil
+        for observer in observers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        observers = []
+        if let widget {
+            widgets?.release(widget)
+        }
+        widget = nil
+    }
+
+    /// Reads the desktops and shortcuts again, and redraws the strip.
+    func refresh() {
+        desktops = MacDesktops.read()
+        desktopNumbers = desktops.compactMap(\.number)
+        enabledShortcuts = Set(MacDesktops.shortcuts().keys)
+        setUpNewDesktopsIfAllowed()
+        guard let widget, let widgets else { return }
+        widgets.update(widget, snapshot: MenubarWidgetSnapshot(
+            toolTip: String(localized: "Desktops"),
+            menu: DesktopsStripModel.menu(for: desktops, missingShortcuts: isMissingShortcuts),
+            segments: DesktopsStripModel.segments(for: desktops)
+        ))
+    }
+
+    // MARK: Shortcuts
+
+    /// Gives every desktop without a "Switch to Desktop" shortcut one on ⌃⌥⌘.
+    func setUpShortcuts() {
+        MacDesktops.setUpShortcuts(for: desktopNumbers)
+        refresh()
+    }
+
+    /// New desktops get their shortcut on their own once the person has said so,
+    /// in the main app only, and each desktop is tried once per launch.
+    private func setUpNewDesktopsIfAllowed() {
+        guard widgets != nil, setsUpNewDesktops else { return }
+        let missing = desktopNumbers.filter { !enabledShortcuts.contains($0) && !autoSetUpTried.contains($0) }
+        guard !missing.isEmpty else { return }
+        autoSetUpTried.formUnion(missing)
+        let stillMissing = MacDesktops.setUpShortcuts(for: missing)
+        enabledShortcuts.formUnion(Set(missing).subtracting(stillMissing))
+    }
+
+    // MARK: Clicks
+
+    private func handle(_ event: MenubarWidgetEvent) {
+        switch event {
+        case let .segment(id, icon):
+            perform(DesktopsStripModel.action(forTile: id, icon: icon, in: desktops))
+        case let .menu(id):
+            performMenu(id)
+        case .click:
+            return
+        }
+    }
+
+    private func perform(_ action: DesktopsStripModel.Action) {
+        switch action {
+        case let .switchTo(desktop):
+            if !MacDesktops.switchTo(desktop: desktop) {
+                // Without its shortcut there's no clean way in; Mission Control is the next best.
+                MacDesktops.openMissionControl()
+            }
+        case let .activate(bundleIdentifier):
+            MacDesktops.activate(bundleIdentifier)
+        case .none:
+            return
+        }
+    }
+
+    private func performMenu(_ id: String) {
+        if id.hasPrefix("activate:") {
+            MacDesktops.activate(String(id.dropFirst("activate:".count)))
+        } else if id == "setupShortcuts" {
+            setUpShortcuts()
+        } else if id == "keyboardSettings" {
+            MacDesktops.openKeyboardSettings()
+        } else if id == "missionControl" {
+            MacDesktops.openMissionControl()
+        }
+    }
+}
+
+extension UserDefaults {
+    /// The desktops strip's switch, by key path so a change made in the
+    /// Settings process can be observed. Named after DesktopsStrip.enabledKey.
+    @objc dynamic var menubarDesktopsEnabled: Bool {
+        bool(forKey: DesktopsStrip.enabledKey)
+    }
+}

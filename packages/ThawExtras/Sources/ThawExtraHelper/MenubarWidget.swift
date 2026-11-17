@@ -38,9 +38,11 @@ struct MenubarWidgetSnapshot: Codable, Equatable {
     var toolTip: String?
     /// With entries, a click opens this menu; without, clicks go back to the app.
     var menu: [MenubarWidgetMenuEntry]?
+    /// With tiles, a click reports the tile and a right-click opens the menu.
+    var segments: [MenubarWidgetSegment]?
 
     enum CodingKeys: String, CodingKey {
-        case title, symbol, toolTip, menu
+        case title, symbol, toolTip, menu, segments
         case hasImage = "image"
         case isTemplate = "template"
     }
@@ -108,6 +110,9 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     private let bundleIdentifier: String
     private var parent: NSRunningApplication?
     private var parentObservation: NSKeyValueObservation?
+    /// Where the tiles sit, while the widget draws tiles.
+    private var segmentLayout: MenubarWidgetSegmentLayout?
+    private var appearanceObservation: NSKeyValueObservation?
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ThawExtraHelper", category: "widget")
 
     /// Starts the widget when this bundle is one. Returns false for every
@@ -169,11 +174,23 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     @objc private func reload() {
         snapshot = MenubarWidgetChannel.read(parent: parentBundleIdentifier, widget: widget)
         guard let button = statusItem.button else { return }
+        button.toolTip = snapshot?.toolTip ?? snapshot?.title
+        button.setAccessibilityLabel(snapshot?.toolTip ?? snapshot?.title ?? "Menubar")
+        if let segments = snapshot?.segments, !segments.isEmpty {
+            // Tiles open the menu by hand on a right-click, so it stays detached.
+            let layout = MenubarWidgetSegmentRenderer.layout(segments)
+            segmentLayout = layout
+            button.title = ""
+            button.image = MenubarWidgetSegmentRenderer.image(segments, layout: layout)
+            button.imagePosition = .imageOnly
+            statusItem.menu = nil
+            observeAppearance(of: button)
+            return
+        }
+        segmentLayout = nil
         button.title = snapshot?.title ?? ""
         button.image = image()
         button.imagePosition = button.title.isEmpty ? .imageOnly : (button.image == nil ? .noImage : .imageLeading)
-        button.toolTip = snapshot?.toolTip ?? snapshot?.title
-        button.setAccessibilityLabel(snapshot?.toolTip ?? snapshot?.title ?? "Menubar")
         if let entries = snapshot?.menu, !entries.isEmpty {
             if statusItem.menu == nil {
                 let menu = NSMenu()
@@ -207,9 +224,59 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
 
     @objc private func clicked(_ sender: NSStatusBarButton) {
         let event = NSApp.currentEvent
-        let width = max(sender.bounds.width, 1)
-        let x = event.map { sender.convert($0.locationInWindow, from: nil).x / width } ?? 0.5
-        post(["kind": "click", "right": event?.type == .rightMouseUp, "x": Double(min(max(x, 0), 1))])
+        let isRightClick = event?.type == .rightMouseUp
+        if let layout = segmentLayout {
+            if isRightClick {
+                openMenu()
+            } else if let x = clickX(in: sender),
+                      let hit = layout.hit(x - (sender.bounds.width - layout.width) / 2)
+            {
+                post(["kind": "segment", "id": hit.id, "icon": hit.icon ?? -1])
+            }
+            return
+        }
+        let x = (clickX(in: sender) ?? sender.bounds.midX) / max(sender.bounds.width, 1)
+        post(["kind": "click", "right": isRightClick, "x": Double(min(max(x, 0), 1))])
+    }
+
+    /// Where along the button the click landed. macOS 27 hands a status
+    /// item's click over as if at the button's centre, so this reads the
+    /// pointer instead.
+    private func clickX(in sender: NSStatusBarButton) -> CGFloat? {
+        guard let window = sender.window else { return nil }
+        let mouse = NSEvent.mouseLocation
+        let frame = window.convertToScreen(sender.convert(sender.bounds, to: nil))
+        return MenubarWidgetSegmentLayout.clickX(
+            mouse: mouse,
+            buttonFrame: frame,
+            buttonScreen: window.screen?.frame ?? NSScreen.screens.first { $0.frame.contains(frame.origin) }?.frame,
+            mouseScreen: NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }?.frame
+        )
+    }
+
+    /// Opens the menu under the item, as a click on a menu item would.
+    private func openMenu() {
+        guard !(snapshot?.menu ?? []).isEmpty else { return }
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+        statusItem.button?.performClick(nil)
+    }
+
+    func menuDidClose(_: NSMenu) {
+        // Tiles take left clicks again once the menu they opened is gone.
+        if segmentLayout != nil {
+            statusItem.menu = nil
+        }
+    }
+
+    /// The tiles are drawn in the menu bar's colours; they're redrawn when it
+    /// switches between light and dark.
+    private func observeAppearance(of button: NSStatusBarButton) {
+        guard appearanceObservation == nil else { return }
+        appearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
+            Task { @MainActor in self?.reload() }
+        }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

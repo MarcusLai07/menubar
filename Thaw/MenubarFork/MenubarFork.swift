@@ -16,6 +16,7 @@ import MenuBarModel
 enum MenubarFork {
     static let widgets = MenubarWidgets()
     static let makeRoom = MakeRoom()
+    static let desktops = DesktopsStrip()
 
     /// Called from AppDelegate after the app launches.
     static func start(appState: AppState) {
@@ -40,6 +41,7 @@ enum MenubarFork {
         }
         widgets.start()
         makeRoom.start(appState: appState)
+        desktops.start(widgets: widgets)
         MenubarWidgetDemo.startIfRequested(widgets: widgets)
     }
 }
@@ -83,7 +85,7 @@ enum MenubarWidgetDemo {
             }
             widget = nil
             return
-        case .menu:
+        case .menu, .segment:
             return
         }
         show(widgets)

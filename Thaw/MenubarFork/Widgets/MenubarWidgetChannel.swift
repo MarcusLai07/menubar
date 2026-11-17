@@ -27,6 +27,25 @@ nonisolated struct MenubarWidgetMenuEntry: Codable, Equatable {
     static let separator = MenubarWidgetMenuEntry(isSeparator: true)
 }
 
+/// One tile in a widget drawn as a row of tiles, such as a desktop with its
+/// apps. Must match the helper's copy (MenubarWidgetSegments.swift).
+nonisolated struct MenubarWidgetSegment: Codable, Equatable {
+    /// Reported back when the tile is clicked.
+    var id: String
+    var title: String?
+    /// Bundle identifiers whose app icons follow the title.
+    var icons: [String]?
+    var isSelected: Bool?
+    /// A thin divider instead of a tile, such as between monitors.
+    var isDivider: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, icons
+        case isSelected = "selected"
+        case isDivider = "divider"
+    }
+}
+
 /// What the Menubar fork shows in one of its own items. Must match the
 /// helper's copy in packages/ThawExtras (MenubarWidget.swift); the JSON keys
 /// are a format shared between two processes, so keep them.
@@ -39,9 +58,11 @@ nonisolated struct MenubarWidgetSnapshot: Codable, Equatable {
     var toolTip: String?
     /// With entries, a click opens this menu; without, clicks come back as events.
     var menu: [MenubarWidgetMenuEntry]?
+    /// With tiles, a click reports the tile and a right-click opens the menu.
+    var segments: [MenubarWidgetSegment]?
 
     enum CodingKeys: String, CodingKey {
-        case title, symbol, toolTip, menu
+        case title, symbol, toolTip, menu, segments
         case hasImage = "image"
         case isTemplate = "template"
     }
@@ -52,6 +73,8 @@ nonisolated enum MenubarWidgetEvent: Equatable {
     /// x runs from 0 at the item's left edge to 1 at its right.
     case click(x: Double, isRightClick: Bool)
     case menu(id: String)
+    /// A tile, and the app icon in it when the click landed on one.
+    case segment(id: String, icon: Int?)
 
     /// Reads a helper's notification. Returns nil for anything malformed.
     static func parse(_ userInfo: [AnyHashable: Any]?) -> (widget: Int, event: MenubarWidgetEvent)? {
@@ -65,6 +88,10 @@ nonisolated enum MenubarWidgetEvent: Equatable {
         case "menu":
             guard let id = userInfo["id"] as? String else { return nil }
             return (widget, .menu(id: id))
+        case "segment":
+            guard let id = userInfo["id"] as? String else { return nil }
+            let icon = userInfo["icon"] as? Int
+            return (widget, .segment(id: id, icon: icon.flatMap { $0 >= 0 ? $0 : nil }))
         default:
             return nil
         }

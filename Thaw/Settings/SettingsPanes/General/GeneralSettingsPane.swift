@@ -36,6 +36,7 @@ struct GeneralSettingsPane: View {
                         more: "Turn this off if another app also uses right-clicks on the menu bar."
                     )
             }
+            DesktopsSettingsSection()
         }
         .errorAlert("Couldn’t relaunch \(Constants.displayName)", message: $relaunchErrorMessage)
     }
