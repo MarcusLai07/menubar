@@ -217,8 +217,8 @@ final class UpdatesManager: NSObject {
     }
 
     @objc func checkForUpdates() {
-        guard Constants.supportsSparkleUpdates else {
-            return
+        guard Constants.supportsSparkleUpdates || forwardCheck != nil else {
+            return MenubarFork.updates.checkInteractively()
         }
         if let forwardCheck {
             forwardCheck()

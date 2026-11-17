@@ -113,7 +113,7 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
 
 - It is signed by the free Personal Team (`P7DV5ZUK9A`), not sandboxed, with bundle ID prefix `com.marcuslai`. The bundle ID must differ from Thaw's, so the two don't share permissions or settings.
 - **No App Group means no provisioning profile, so no 7-day expiry**, the same as Bonsai. If it joins Claude Usage's or Planner's App Group, it gets a 7-day profile and has to be added to the `APPS` list in the DevSigningRefresh job.
-- Thaw's built-in updater gets switched off. Without a paid Developer ID it can't be used, and it would replace our build with upstream's.
+- Thaw's built-in updater gets switched off. Without a paid Developer ID it can't be used, and it would replace our build with upstream's. Menubar has an updater of its own instead, reading its own releases (phase 7).
 - It needs **Accessibility**, and **Screen Recording** for live pictures of items and for spotting icon changes. You grant these yourself in System Settings.
 - Run only one menu bar manager at a time. Two of them will fight over the item positions.
 
@@ -225,6 +225,17 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
      - Report a Bug copies diagnostics;
      - no changelog download, so Privacy's "no network calls" is true.
 
+7. **Releases and updates: built (2026-11-18).** Code: `Thaw/MenubarFork/Updates/`, `Extras/release.sh`, `Extras/install.sh`. How to use them: `Extras/README.md`.
+   - **Repository:** private [MarcusLai07/menubar](https://github.com/MarcusLai07/menubar), remote `origin`, pushed over SSH as `github-personal`. It's private because release zips contain PlatformRuntimeKit, which may not be distributed in a modified build without Thaw's permission.
+   - **Versions:** Menubar has its own, starting at 0.1.0 (`Extras/Version.xcconfig`, `MenubarVersion` in Info.plist). Thaw's `MARKETING_VERSION` is left alone because Thaw's upgrade steps read it. Tags are `v0.1.0`; Thaw's tags have no `v`.
+   - **Releasing:** `Extras/release.sh <version>` sets the version, builds, zips, tags, pushes and creates the GitHub release. Builds stay on this Mac, so no signing certificate goes to CI.
+   - **Updater:**
+     - checks `releases/latest` daily and from About or Check for Updates…, with the GitHub CLI's token;
+     - downloads the zip and checks GitHub's checksum;
+     - requires the new app to meet the running copy's designated requirement: same bundle ID, same Apple Development certificate;
+     - moves the running copy to the Trash, puts the new one in its place, and restarts with Thaw's own restart.
+   - **Settings:** About's update card and the Privacy page's network section. Settings runs in a process of its own, so it reads the updater's state from a file and sends commands as distributed notifications.
+
 ## Before Phase 2: AeroSpace (you set it up)
 
 - Install it with `brew install --cask nikitabobko/tap/aerospace` and grant it Accessibility.
@@ -241,7 +252,7 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
 ## Open questions
 
 - App name and bundle ID.
-- GitHub account for the fork (marcusadspert or MarcusLai07), or keep it local.
+- ~~GitHub account for the fork.~~ MarcusLai07, private repo `menubar` (2026-11-18).
 - Claude Usage and Planner data, three ways:
   - join their App Groups (needs the 7-day refresh job);
   - have those apps also write a small snapshot file we read;

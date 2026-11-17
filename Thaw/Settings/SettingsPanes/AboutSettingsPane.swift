@@ -32,7 +32,7 @@ struct AboutSettingsPane: View {
         ScrollView {
             VStack(spacing: 24) {
                 identity
-                if Constants.supportsSparkleUpdates { updates } else { MenubarAboutBuildNote() }
+                if Constants.supportsSparkleUpdates { updates } else { MenubarUpdatesCard() }
                 actions
                 footer
             }
@@ -92,13 +92,13 @@ struct AboutSettingsPane: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             // Label a container, not the selectable text: labeling the AppKit text view
             // directly recurses until the stack overflows under VoiceOver.
-            Text(verbatim: "\(Constants.versionString) (\(Constants.buildString)) · \(Constants.commitString)")
+            Text(verbatim: MenubarAbout.versionLine)
                 .font(.callout)
                 .monospaced()
                 .foregroundStyle(ThawInk.supporting)
                 .textSelection(.enabled)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Version \(Constants.versionString), build \(Constants.buildString), commit \(Constants.commitString)")
+                .accessibilityLabel(MenubarAbout.versionAccessibilityLabel)
             Button {
                 copyVersionInfo()
             } label: {

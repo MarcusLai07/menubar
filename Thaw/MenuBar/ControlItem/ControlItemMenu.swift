@@ -59,7 +59,7 @@ final class ControlItemMenuController: NSObject {
         }
 
         menu.addItem(.separator())
-        if Constants.supportsSparkleUpdates {
+        if Constants.supportsSparkleUpdates || MenubarUpdateChannel.isConfigured {
             menu.addItem(checkForUpdatesItem())
         }
         menu.addItem(supportItem())

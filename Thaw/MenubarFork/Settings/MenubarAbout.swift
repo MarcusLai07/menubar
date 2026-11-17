@@ -18,6 +18,17 @@ enum MenubarAbout {
     /// make, so the button copies what a report needs instead.
     static let reportBugTitle = String(localized: "Copy Diagnostics")
 
+    /// About's version line: Menubar's version, then the Thaw it's built on.
+    static var versionLine: String {
+        let thaw = "\(Constants.versionString) (\(Constants.buildString)) · \(Constants.commitString)"
+        return MenubarUpdateChannel.currentVersion.map { "\($0) · Thaw \(thaw)" } ?? thaw
+    }
+
+    static var versionAccessibilityLabel: String {
+        let thaw = String(localized: "Thaw \(Constants.versionString), build \(Constants.buildString), commit \(Constants.commitString)")
+        return MenubarUpdateChannel.currentVersion.map { String(localized: "Version \($0.description), based on \(thaw)") } ?? thaw
+    }
+
     static func reportBug() {
         copyDiagnostics()
     }
@@ -29,16 +40,5 @@ enum MenubarAbout {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(diagnostics.text(), forType: .string)
         return diagnostics
-    }
-}
-
-/// Stands in for About's update card, which the fork has no use for.
-struct MenubarAboutBuildNote: View {
-    var body: some View {
-        Text("Updates come from your own builds of Menubar, never from Thaw's update feed.")
-            .font(.callout)
-            .foregroundStyle(ThawInk.supporting)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }

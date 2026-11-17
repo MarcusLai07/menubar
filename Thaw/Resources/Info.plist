@@ -18,6 +18,12 @@
 		<key>MallocSpaceEfficient</key>
 		<string>1</string>
 	</dict>
+	<key>MenubarBuildKind</key>
+	<string>$(MENUBAR_BUILD_KIND)</string>
+	<key>MenubarUpdateRepository</key>
+	<string>$(MENUBAR_UPDATE_REPOSITORY)</string>
+	<key>MenubarVersion</key>
+	<string>$(MENUBAR_VERSION)</string>
 	<key>SUFeedURL</key>
 	<string>https://thaw-app.github.io/updates/appcast.xml</string>
 	<key>SUPublicEDKey</key>

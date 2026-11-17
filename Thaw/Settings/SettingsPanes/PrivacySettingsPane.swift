@@ -95,8 +95,7 @@ struct PrivacySettingsPane: View {
                 Text("Fetches the latest release notes from \(changelogHost) when you open What’s New and keeps a copy for offline use. When this is off, What’s New shows the last copy it fetched, if there is one.")
             }
         } else {
-            Text("This build of \(Constants.displayName) makes no network calls.")
-                .foregroundStyle(ThawInk.supporting)
+            MenubarPrivacyNetworkNote()
         }
     }
 

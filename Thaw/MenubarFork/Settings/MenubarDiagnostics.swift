@@ -87,7 +87,9 @@ enum MenubarDiagnosticsReader {
 
     static func read() -> MenubarDiagnostics {
         let info = Bundle.main.infoDictionary
-        let version = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["GitCommitSHA"] as? String ?? "?"))"
+        let thaw = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["GitCommitSHA"] as? String ?? "?"))"
+        let kind = MenubarUpdateChannel.isReleaseBuild ? "release" : "local build"
+        let version = MenubarUpdateChannel.currentVersion.map { "\($0) \(kind), Thaw \(thaw)" } ?? thaw
         let positions: [MenubarWidgetKind: MenubarWidgetPosition?] = [
             .workspaces: MenubarFork.desktops.isEnabled ? MenubarFork.desktops.position : nil,
             .lights: MenubarFork.lights.isEnabled ? MenubarFork.lights.position : nil,

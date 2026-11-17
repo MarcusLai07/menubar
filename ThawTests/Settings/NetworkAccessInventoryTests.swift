@@ -39,6 +39,8 @@ struct NetworkAccessInventoryTests {
         "Thaw/System/Updates.swift",
         // The What's New fetch, listed on the Privacy pane with its switch.
         "Thaw/Settings/SettingsPanes/ChangelogView.swift",
+        // Menubar fork: its release check and download, listed on the Privacy pane with its switch.
+        "Thaw/MenubarFork/Updates/MenubarGitHub.swift",
     ]
 
     /// Passive route observation, documented separately from outbound requests.
