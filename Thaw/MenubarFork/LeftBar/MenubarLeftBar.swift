@@ -156,7 +156,15 @@ final class MenubarLeftBar {
         let panel = panels[display] ?? makePanel()
         panels[display] = panel
         panel.appearance = shades[display].flatMap(NSAppearance.init(named:))
-        panel.contentView = NSHostingView(rootView: placement.compact ? compactView : fullView)
+        // The tiles centred in the full height of the bar. Left to size the window,
+        // the hosting view shrinks the panel to the tiles' own 18 pt, pinned to the
+        // top of the screen, so they sit above the menu titles.
+        let hosting = NSHostingView(
+            rootView: (placement.compact ? compactView : fullView)
+                .frame(width: placement.frame.width, height: placement.frame.height)
+        )
+        hosting.sizingOptions = []
+        panel.contentView = hosting
         panel.setFrame(placement.frame, display: true)
         panel.orderFrontRegardless()
         readShadeIfNeeded(screen)
