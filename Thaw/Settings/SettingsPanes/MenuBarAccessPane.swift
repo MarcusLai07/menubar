@@ -35,6 +35,8 @@ struct MenuBarAccessPane: View {
                 tempShowIntervalRow
             }
 
+            MakeRoomSection()
+
             ThawSection("When an icon changes") {
                 AlertRevealItemList()
             }

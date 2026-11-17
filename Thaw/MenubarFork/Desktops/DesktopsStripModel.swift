@@ -38,6 +38,14 @@ nonisolated enum DesktopsStripModel {
         return segments
     }
 
+    /// The desktops shown on one display. When displays share their Spaces
+    /// ("Displays have separate Spaces" off), every desktop is on one shared
+    /// list, which then shows on every display.
+    static func desktops(_ desktops: [MacDesktop], onDisplay identifier: String?) -> [MacDesktop] {
+        let own = desktops.filter { $0.displayIdentifier == identifier }
+        return own.isEmpty ? desktops.filter { $0.displayIdentifier == "Main" } : own
+    }
+
     /// The tiles without app icons, for a crowded menu bar.
     static func compact(_ segments: [MenubarWidgetSegment]) -> [MenubarWidgetSegment] {
         segments.map { segment in

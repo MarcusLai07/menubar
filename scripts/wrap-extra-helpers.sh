@@ -12,7 +12,9 @@ for role in focus timemachine timer airdrop nowplaying user textinput slot1 slot
     "${SRCROOT}/scripts/assemble-extra-helper.sh" "$exe" "$extras" "${PRODUCT_BUNDLE_IDENTIFIER}" "$role" "$identity"
 done
 # The Menubar fork's own widgets, one bundle each so each hides and moves on its own.
-for n in 1 2 3 4 5 6 7 8; do
-    "${SRCROOT}/scripts/assemble-extra-helper.sh" "$exe" "$extras" "${PRODUCT_BUNDLE_IDENTIFIER}" "widget$n" "$identity"
+# Earlier builds made numbered "Menubar Widget N" bundles; an incremental build keeps them.
+rm -rf "$extras"/"Menubar Widget "*.app(N)
+for role in workspaces lights; do
+    "${SRCROOT}/scripts/assemble-extra-helper.sh" "$exe" "$extras" "${PRODUCT_BUNDLE_IDENTIFIER}" "$role" "$identity"
 done
 rm -f "$exe"

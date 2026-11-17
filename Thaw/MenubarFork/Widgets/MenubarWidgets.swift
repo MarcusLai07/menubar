@@ -8,31 +8,30 @@
 import AppKit
 import MenuBarModel
 
-/// Hands out the Menubar fork's own menu bar items.
+/// Runs Menubar's own widgets as menu bar items.
 ///
 /// On macOS 27 items hide and move per owning bundle, so each widget is a
-/// helper app of its own (`<app id>.extra.widget<N>`, built by
-/// scripts/wrap-extra-helpers.sh). A feature claims a widget, says what it
-/// shows, and hears its clicks; releasing it quits the helper. The feature
-/// keeps its widget number, and with it its place in the menu bar.
+/// helper app of its own (`<app id>.extra.<kind>`, built by
+/// scripts/wrap-extra-helpers.sh and named after the widget). A feature
+/// claims its widget, says what it shows, and hears its clicks; releasing it
+/// quits the helper.
 @MainActor
 final class MenubarWidgets {
-    /// Where a feature first appears; afterwards the person's placement wins.
-    private static let firstSection = MenuBarSectionName.visible
-    private static let assignmentsKey = "MenubarWidgetAssignments"
+    /// Widgets that have been placed once; afterwards the person's placement wins.
+    private static let placedKey = "MenubarWidgetsPlaced"
     private static let restartLimit = 3
     private static let restartWindow: Duration = .seconds(30)
 
-    /// Adds a newly placed widget to the layout before its helper starts.
-    /// Supplied by the app; nil in tests.
+    /// Adds a widget to the layout before its helper first starts. Supplied
+    /// by the app; nil in tests.
     var placeNewWidget: ((_ itemIdentifier: String) -> Void)?
 
     private let defaults: UserDefaults
     private let log = DiagLog(category: "MenubarWidgets")
-    private var handlers: [Int: (MenubarWidgetEvent) -> Void] = [:]
-    private var running: [Int: (app: NSRunningApplication, observation: NSKeyValueObservation)] = [:]
-    private var restarts: [Int: [ContinuousClock.Instant]] = [:]
-    private var lastWritten: [Int: (snapshot: Data, image: Data?)] = [:]
+    private var handlers: [MenubarWidgetKind: (MenubarWidgetEvent) -> Void] = [:]
+    private var running: [MenubarWidgetKind: (app: NSRunningApplication, observation: NSKeyValueObservation)] = [:]
+    private var restarts: [MenubarWidgetKind: [ContinuousClock.Instant]] = [:]
+    private var lastWritten: [MenubarWidgetKind: (snapshot: Data, image: Data?)] = [:]
     private var eventObserver: (any NSObjectProtocol)?
 
     init(defaults: UserDefaults = .standard) {
@@ -55,75 +54,65 @@ final class MenubarWidgets {
         }
     }
 
+    func isClaimed(_ kind: MenubarWidgetKind) -> Bool {
+        handlers[kind] != nil
+    }
+
     // MARK: Claiming
 
-    /// Gives feature its widget and starts its helper.
+    /// Starts kind's helper and sends its clicks and menu choices to onEvent.
     ///
-    /// - Parameters:
-    ///   - feature: A stable name, such as "desktops". It keeps its widget for good.
-    ///   - onEvent: Called on the main actor for each click or menu choice.
-    /// - Returns: The widget number, or nil when every widget is taken or the
-    ///   helper bundle is missing from this build.
+    /// - Returns: false when the helper is missing from this build.
     @discardableResult
-    func claim(_ feature: String, onEvent: @escaping (MenubarWidgetEvent) -> Void) -> Int? {
-        let stored = defaults.dictionary(forKey: Self.assignmentsKey) as? [String: Int] ?? [:]
-        guard let assigned = MenubarWidgetAssignments.assign(feature, in: stored) else {
-            log.error("No widget left for \(feature)")
-            return nil
+    func claim(_ kind: MenubarWidgetKind, onEvent: @escaping (MenubarWidgetEvent) -> Void) -> Bool {
+        guard FileManager.default.fileExists(atPath: MenubarWidgetChannel.bundleURL(kind).path) else {
+            log.error("\(kind.name) is missing from this build")
+            return false
         }
-        let (widget, assignments) = assigned
-        guard FileManager.default.fileExists(atPath: MenubarWidgetChannel.bundleURL(widget: widget).path) else {
-            log.error("Widget \(widget) is missing from this build")
-            return nil
+        var placed = Set(defaults.stringArray(forKey: Self.placedKey) ?? [])
+        if placed.insert(kind.rawValue).inserted {
+            defaults.set(Array(placed).sorted(), forKey: Self.placedKey)
+            placeNewWidget?(MenubarWidgetChannel.itemIdentifier(kind))
         }
-        if assignments != stored {
-            defaults.set(assignments, forKey: Self.assignmentsKey)
-            placeNewWidget?(MenubarWidgetChannel.itemIdentifier(widget: widget))
-        }
-        handlers[widget] = onEvent
-        Task { await self.open(widget) }
-        return widget
+        handlers[kind] = onEvent
+        Task { await self.open(kind) }
+        return true
     }
 
-    /// The widget a feature was given, if it ever claimed one.
-    func widgetNumber(for feature: String) -> Int? {
-        (defaults.dictionary(forKey: Self.assignmentsKey) as? [String: Int])?[feature]
-    }
-
-    /// Quits the widget's helper. The feature keeps its number for next time.
-    func release(_ widget: Int) {
-        handlers[widget] = nil
-        lastWritten[widget] = nil
-        running[widget]?.observation.invalidate()
-        running[widget]?.app.terminate()
-        running[widget] = nil
+    /// Quits kind's helper, taking it off the menu bar.
+    func release(_ kind: MenubarWidgetKind) {
+        handlers[kind] = nil
+        lastWritten[kind] = nil
+        running[kind]?.observation.invalidate()
+        running[kind]?.app.terminate()
+        running[kind] = nil
     }
 
     // MARK: Content
 
-    /// Shows snapshot, and image when given, in widget. Unchanged content
-    /// isn't written again, so callers may update as often as their data changes.
-    func update(_ widget: Int, snapshot: MenubarWidgetSnapshot, image: NSImage? = nil) {
+    /// Shows snapshot, and image when given, in kind's item. Unchanged
+    /// content isn't written again, so callers may update as often as their data changes.
+    func update(_ kind: MenubarWidgetKind, snapshot: MenubarWidgetSnapshot, image: NSImage? = nil) {
         var snapshot = snapshot
         let png = image.flatMap(Self.pngData)
         snapshot.hasImage = png != nil
         guard let json = try? JSONEncoder().encode(snapshot) else { return }
-        if let last = lastWritten[widget], last.snapshot == json, last.image == png {
+        if let last = lastWritten[kind], last.snapshot == json, last.image == png {
             return
         }
         do {
             try FileManager.default.createDirectory(at: MenubarWidgetChannel.folder, withIntermediateDirectories: true)
             if let png {
-                try png.write(to: MenubarWidgetChannel.imageFile(widget: widget), options: .atomic)
+                try png.write(to: MenubarWidgetChannel.imageFile(kind), options: .atomic)
             }
-            try json.write(to: MenubarWidgetChannel.snapshotFile(widget: widget), options: .atomic)
+            try json.write(to: MenubarWidgetChannel.snapshotFile(kind), options: .atomic)
         } catch {
-            log.error("Couldn't write widget \(widget): \(error.localizedDescription)")
+            log.error("Couldn't write \(kind.name): \(error.localizedDescription)")
             return
         }
-        lastWritten[widget] = (json, png)
+        lastWritten[kind] = (json, png)
         DistributedNotificationCenter.default().postNotificationName(
-            MenubarWidgetChannel.updateName(widget: widget),
+            MenubarWidgetChannel.updateName(kind),
             object: nil,
             userInfo: nil,
             deliverImmediately: true
@@ -131,7 +120,7 @@ final class MenubarWidgets {
     }
 
     /// PNG at 2x, which the helper draws at the image's point size.
-    private static func pngData(_ image: NSImage) -> Data? {
+    static func pngData(_ image: NSImage) -> Data? {
         let size = image.size
         guard size.width > 0, size.height > 0,
               let rep = NSBitmapImageRep(
@@ -157,13 +146,32 @@ final class MenubarWidgets {
         return rep.representation(using: .png, properties: [:])
     }
 
+    // MARK: Cleanup
+
+    /// Removes what the numbered widget slots of earlier builds left behind:
+    /// their saved slots, the demo's switch, their data files, and their rows
+    /// in the layout.
+    static func removeNumberedWidgetLeftovers(defaults: UserDefaults = .standard, controller: (any MenuBarSectionControlling)?) {
+        defaults.removeObject(forKey: "MenubarWidgetAssignments")
+        defaults.removeObject(forKey: "MenubarWidgetDemo")
+        let files = (try? FileManager.default.contentsOfDirectory(at: MenubarWidgetChannel.folder, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.hasPrefix("widget") {
+            try? FileManager.default.removeItem(at: file)
+        }
+        guard let controller else { return }
+        let stale = "\(ThawMenuBarIdentity.bundleIdentifier).extra.widget"
+        for (section, order) in controller.sectionItemOrder where order.contains(where: { $0.hasPrefix(stale) }) {
+            controller.setSectionOrder(order.filter { !$0.hasPrefix(stale) }, for: section)
+        }
+    }
+
     // MARK: Helpers
 
     /// Starts the helper, or adopts one already running, and starts it again
     /// if it exits while still claimed (a few times, then gives up).
-    private func open(_ widget: Int) async {
-        guard handlers[widget] != nil, running[widget] == nil else { return }
-        let bundleID = MenubarWidgetChannel.bundleIdentifier(widget: widget)
+    private func open(_ kind: MenubarWidgetKind) async {
+        guard handlers[kind] != nil, running[kind] == nil else { return }
+        let bundleID = MenubarWidgetChannel.bundleIdentifier(kind)
         let app: NSRunningApplication
         if let existing = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first(where: { !$0.isTerminated }) {
             app = existing
@@ -174,39 +182,36 @@ final class MenubarWidgets {
             configuration.promptsUserIfNeeded = false
             configuration.arguments = ["--parent-pid", String(ProcessInfo.processInfo.processIdentifier)]
             do {
-                app = try await NSWorkspace.shared.openApplication(
-                    at: MenubarWidgetChannel.bundleURL(widget: widget),
-                    configuration: configuration
-                )
+                app = try await NSWorkspace.shared.openApplication(at: MenubarWidgetChannel.bundleURL(kind), configuration: configuration)
             } catch {
-                log.error("Couldn't start widget \(widget): \(error.localizedDescription)")
+                log.error("Couldn't start \(kind.name): \(error.localizedDescription)")
                 return
             }
         }
-        guard handlers[widget] != nil else {
+        guard handlers[kind] != nil else {
             app.terminate()
             return
         }
         let observation = app.observe(\.isTerminated, options: [.new]) { [weak self] app, _ in
             guard app.isTerminated else { return }
-            Task { @MainActor in self?.exited(widget, pid: app.processIdentifier) }
+            Task { @MainActor in self?.exited(kind, pid: app.processIdentifier) }
         }
-        running[widget] = (app, observation)
+        running[kind] = (app, observation)
     }
 
-    private func exited(_ widget: Int, pid: pid_t) {
-        guard let entry = running[widget], entry.app.processIdentifier == pid else { return }
+    private func exited(_ kind: MenubarWidgetKind, pid: pid_t) {
+        guard let entry = running[kind], entry.app.processIdentifier == pid else { return }
         entry.observation.invalidate()
-        running[widget] = nil
-        guard handlers[widget] != nil else { return }
+        running[kind] = nil
+        guard handlers[kind] != nil else { return }
         let now = ContinuousClock.now
-        let recent = (restarts[widget] ?? []).filter { $0.duration(to: now) < Self.restartWindow }
+        let recent = (restarts[kind] ?? []).filter { $0.duration(to: now) < Self.restartWindow }
         guard recent.count < Self.restartLimit else {
-            log.error("Widget \(widget) keeps exiting; not starting it again")
+            log.error("\(kind.name) keeps exiting; not starting it again")
             return
         }
-        restarts[widget] = recent + [now]
-        lastWritten[widget] = nil
-        Task { await self.open(widget) }
+        restarts[kind] = recent + [now]
+        lastWritten[kind] = nil
+        Task { await self.open(kind) }
     }
 }

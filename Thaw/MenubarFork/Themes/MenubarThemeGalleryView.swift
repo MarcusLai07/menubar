@@ -12,14 +12,24 @@ import SwiftUI
 struct MenubarThemeGalleryView: View {
     let appearanceManager: MenuBarAppearanceManager
 
-    @AppStorage(MenubarThemes.currentThemeKey) private var currentTheme = ""
     @State private var desktopOnly = false
+
+    /// The theme the look matches, or nil once it's been changed by hand.
+    private var matchedTheme: String? {
+        MenubarThemes.matchingTheme(for: appearanceManager.configuration)?.name
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Text("Themes")
                     .font(.headline)
+                if matchedTheme == nil {
+                    Text("Custom look")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .help("The colours were changed by hand since the last theme. Save Theme… keeps them.")
+                }
                 Spacer()
                 Toggle("Only this desktop", isOn: $desktopOnly)
                     .help("Give just the desktop you're on this look. Tile colours are shared by every desktop.")
@@ -37,7 +47,7 @@ struct MenubarThemeGalleryView: View {
                         Button {
                             MenubarThemes.apply(theme, to: appearanceManager, desktopOnly: desktopOnly)
                         } label: {
-                            MenubarThemeSwatch(theme: theme, isCurrent: theme.name == currentTheme)
+                            MenubarThemeSwatch(theme: theme, isCurrent: theme.name == matchedTheme)
                         }
                         .buttonStyle(.plain)
                         .help(theme.name == MenubarThemeGallery.defaultName

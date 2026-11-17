@@ -53,47 +53,45 @@ struct MenubarWidgetSnapshot: Codable, Equatable {
     }
 }
 
-/// Names and files shared with the app. Must match the app's copy.
+/// Names and files shared with the app. Must match the app's copy
+/// (MenubarWidgetKind and MenubarWidgetChannel).
 enum MenubarWidgetChannel {
-    /// How many widget bundles scripts/wrap-extra-helpers.sh builds.
-    static let count = 8
-    static let rolePrefix = "widget"
+    /// The widget roles scripts/wrap-extra-helpers.sh builds a bundle for.
+    static let widgets: Set<String> = ["workspaces", "lights"]
 
-    /// The widget number in <app id>.extra.widget<N>, or nil for any other bundle.
-    static func widgetNumber(bundleIdentifier: String) -> Int? {
-        guard let range = bundleIdentifier.range(of: ExtraRole.bundleInfix + rolePrefix, options: .backwards),
-              let number = Int(bundleIdentifier[range.upperBound...]),
-              (1 ... count).contains(number)
-        else {
+    /// The widget in <app id>.extra.<widget>, or nil for any other bundle.
+    static func widgetID(bundleIdentifier: String) -> String? {
+        guard let range = bundleIdentifier.range(of: ExtraRole.bundleInfix, options: .backwards) else {
             return nil
         }
-        return number
+        let role = String(bundleIdentifier[range.upperBound...])
+        return widgets.contains(role) ? role : nil
     }
 
     /// Permanent: the agent keys the item's position on it.
-    static func autosaveName(widget: Int) -> String {
-        "Menubar.Widget.\(widget)"
+    static func autosaveName(widget: String) -> String {
+        "Menubar.\(widget.capitalized)"
     }
 
-    static func snapshotFile(parent: String, widget: Int) -> URL {
-        SlotStandInChannel.folder(parent: parent).appending(path: "widget\(widget).json")
+    static func snapshotFile(parent: String, widget: String) -> URL {
+        SlotStandInChannel.folder(parent: parent).appending(path: "\(widget).json")
     }
 
-    static func imageFile(parent: String, widget: Int) -> URL {
-        SlotStandInChannel.folder(parent: parent).appending(path: "widget\(widget).png")
+    static func imageFile(parent: String, widget: String) -> URL {
+        SlotStandInChannel.folder(parent: parent).appending(path: "\(widget).png")
     }
 
-    static func updateName(parent: String, widget: Int) -> Notification.Name {
-        Notification.Name("\(parent).extra.widget\(widget).update")
+    static func updateName(parent: String, widget: String) -> Notification.Name {
+        Notification.Name("\(parent).extra.\(widget).update")
     }
 
-    /// Clicks and menu choices, with userInfo `widget`, `kind` ("click" or
-    /// "menu"), and `right` and `x` (0…1 across the item) or `id`.
+    /// Clicks and menu choices, with userInfo `widget`, `kind` ("click",
+    /// "segment" or "menu"), and the click's details.
     static func eventName(parent: String) -> Notification.Name {
         Notification.Name("\(parent).extra.widget.event")
     }
 
-    static func read(parent: String, widget: Int) -> MenubarWidgetSnapshot? {
+    static func read(parent: String, widget: String) -> MenubarWidgetSnapshot? {
         guard let data = try? Data(contentsOf: snapshotFile(parent: parent, widget: widget)) else { return nil }
         return try? JSONDecoder().decode(MenubarWidgetSnapshot.self, from: data)
     }
@@ -108,7 +106,7 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     /// The running widget. The helper process is the widget, so it lives as long.
     private static var current: MenubarWidgetHost?
 
-    private let widget: Int
+    private let widget: String
     private let parentBundleIdentifier: String
     private let statusItem: NSStatusItem
     private var snapshot: MenubarWidgetSnapshot?
@@ -126,7 +124,7 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     /// Starts the widget when this bundle is one. Returns false for every
     /// other bundle, which the stand-in roles handle.
     static func startIfWidget(bundleIdentifier: String) -> Bool {
-        guard let widget = MenubarWidgetChannel.widgetNumber(bundleIdentifier: bundleIdentifier),
+        guard let widget = MenubarWidgetChannel.widgetID(bundleIdentifier: bundleIdentifier),
               let parentID = ExtraRole.parentBundleIdentifier(of: bundleIdentifier)
         else {
             return false
@@ -135,7 +133,7 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
         return true
     }
 
-    private init(widget: Int, parentBundleIdentifier: String, bundleIdentifier: String) {
+    private init(widget: String, parentBundleIdentifier: String, bundleIdentifier: String) {
         self.widget = widget
         self.parentBundleIdentifier = parentBundleIdentifier
         self.bundleIdentifier = bundleIdentifier

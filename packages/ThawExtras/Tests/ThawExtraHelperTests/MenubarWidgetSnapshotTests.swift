@@ -27,11 +27,12 @@ struct MenubarWidgetSnapshotTests {
         #expect(snapshot.menu?.last?.isSeparator == true)
     }
 
-    @Test("Only widget bundles in range are widgets")
-    func widgetNumbers() {
-        #expect(MenubarWidgetChannel.widgetNumber(bundleIdentifier: "com.example.App.extra.widget3") == 3)
-        #expect(MenubarWidgetChannel.widgetNumber(bundleIdentifier: "com.example.App.extra.widget9") == nil)
-        #expect(MenubarWidgetChannel.widgetNumber(bundleIdentifier: "com.example.App.extra.slot1") == nil)
-        #expect(MenubarWidgetChannel.widgetNumber(bundleIdentifier: "com.example.App") == nil)
+    @Test("Only Menubar's named widget bundles are widgets")
+    func widgetIDs() {
+        #expect(MenubarWidgetChannel.widgetID(bundleIdentifier: "com.example.App.extra.workspaces") == "workspaces")
+        #expect(MenubarWidgetChannel.widgetID(bundleIdentifier: "com.example.App.extra.lights") == "lights")
+        #expect(MenubarWidgetChannel.widgetID(bundleIdentifier: "com.example.App.extra.slot1") == nil)
+        #expect(MenubarWidgetChannel.widgetID(bundleIdentifier: "com.example.App") == nil)
+        #expect(MenubarWidgetChannel.autosaveName(widget: "workspaces") == "Menubar.Workspaces")
     }
 }

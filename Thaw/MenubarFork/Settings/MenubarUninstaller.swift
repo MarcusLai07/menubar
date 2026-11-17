@@ -36,7 +36,7 @@ nonisolated struct MenubarUninstallPlan: Equatable {
         keepsThawLogs: Bool
     ) -> MenubarUninstallPlan {
         let library = home.appending(path: "Library")
-        let widgetDomains = (1 ... MenubarWidgetChannel.count).map { MenubarWidgetChannel.bundleIdentifier(widget: $0, parent: bundleIdentifier) }
+        let widgetDomains = MenubarWidgetKind.allCases.map { MenubarWidgetChannel.bundleIdentifier($0, parent: bundleIdentifier) }
         let domains = [bundleIdentifier] + widgetDomains
         var trash = [
             appURL,
@@ -118,6 +118,7 @@ enum MenubarUninstaller {
             CFPreferencesAppSynchronize(domain as CFString)
         }
         let existing = plan.trash.filter { FileManager.default.fileExists(atPath: $0.path) }
+        let log = log
         NSWorkspace.shared.recycle(existing) { _, error in
             if let error {
                 log.error("Couldn't move everything to the Trash: \(error.localizedDescription)")

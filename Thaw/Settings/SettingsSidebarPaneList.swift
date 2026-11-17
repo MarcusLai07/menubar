@@ -23,7 +23,7 @@ enum SettingsSidebarPanes {
     }
 
     static let groups: [Group] = [
-        Group(heading: nil, panes: [.general, .menuBarLayout, .visibility, .menuBarAppearance, .menubarExtras, .thawBar, .displays, .hotkeys]),
+        Group(heading: nil, panes: [.general, .menuBarLayout, .visibility, .menuBarAppearance, .menubarWidgets, .thawBar, .displays, .hotkeys]),
         Group(
             heading: String(localized: "Modules", comment: "A heading in the settings sidebar, over the Profiles, Automation and Experiments pages, the parts of Thaw beyond the everyday pages."),
             panes: [.profiles, .automation, .theLab]

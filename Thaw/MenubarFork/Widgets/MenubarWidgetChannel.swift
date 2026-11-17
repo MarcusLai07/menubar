@@ -92,8 +92,11 @@ nonisolated enum MenubarWidgetEvent: Equatable {
     case segment(id: String, icon: Int?)
 
     /// Reads a helper's notification. Returns nil for anything malformed.
-    static func parse(_ userInfo: [AnyHashable: Any]?) -> (widget: Int, event: MenubarWidgetEvent)? {
-        guard let userInfo, let widget = userInfo["widget"] as? Int, let kind = userInfo["kind"] as? String else {
+    static func parse(_ userInfo: [AnyHashable: Any]?) -> (widget: MenubarWidgetKind, event: MenubarWidgetEvent)? {
+        guard let userInfo,
+              let widget = (userInfo["widget"] as? String).flatMap(MenubarWidgetKind.init(rawValue:)),
+              let kind = userInfo["kind"] as? String
+        else {
             return nil
         }
         switch kind {
@@ -113,43 +116,67 @@ nonisolated enum MenubarWidgetEvent: Equatable {
     }
 }
 
+/// Menubar's own widgets. Each has a helper app of its own, named after it,
+/// built by scripts/wrap-extra-helpers.sh; the raw value is the bundle's role.
+nonisolated enum MenubarWidgetKind: String, CaseIterable, Identifiable {
+    case workspaces
+    case lights
+
+    var id: String {
+        rawValue
+    }
+
+    /// The helper's name, which is also what Thaw's Layout and item lists show.
+    /// Must match scripts/assemble-extra-helper.sh.
+    var name: String {
+        switch self {
+        case .workspaces: "Workspaces"
+        case .lights: "Mic & Camera"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .workspaces: "rectangle.3.group"
+        case .lights: "record.circle"
+        }
+    }
+}
+
 /// Names, bundles and files shared with the widget helpers. Must match the helper's copy.
 nonisolated enum MenubarWidgetChannel {
-    /// How many widget bundles scripts/wrap-extra-helpers.sh builds.
-    static let count = 8
-
-    static func bundleIdentifier(widget: Int, parent: String = ThawMenuBarIdentity.bundleIdentifier) -> String {
-        "\(parent).extra.widget\(widget)"
+    static func bundleIdentifier(_ kind: MenubarWidgetKind, parent: String = ThawMenuBarIdentity.bundleIdentifier) -> String {
+        "\(parent).extra.\(kind.rawValue)"
     }
 
     /// Permanent: the agent keys the item's position on it.
-    static func autosaveName(widget: Int) -> String {
-        "Menubar.Widget.\(widget)"
+    static func autosaveName(_ kind: MenubarWidgetKind) -> String {
+        "Menubar.\(kind.rawValue.capitalized)"
     }
 
     /// The identifier the layout knows the widget's item by.
-    static func itemIdentifier(widget: Int) -> String {
-        MenuBarItemTag.canonicalPersistentIdentifier("\(bundleIdentifier(widget: widget)):\(autosaveName(widget: widget))")
+    static func itemIdentifier(_ kind: MenubarWidgetKind) -> String {
+        MenuBarItemTag.canonicalPersistentIdentifier("\(bundleIdentifier(kind)):\(autosaveName(kind))")
     }
 
-    static func bundleURL(widget: Int, in app: URL = Bundle.main.bundleURL) -> URL {
-        app.appending(path: "Contents/Library/Extras/Menubar Widget \(widget).app")
+    static func bundleURL(_ kind: MenubarWidgetKind, in app: URL = Bundle.main.bundleURL) -> URL {
+        app.appending(path: "Contents/Library/Extras/\(kind.name).app")
     }
 
     static var folder: URL {
         URL.applicationSupportDirectory.appending(path: ThawMenuBarIdentity.bundleIdentifier).appending(path: "StandIns")
     }
 
-    static func snapshotFile(widget: Int) -> URL {
-        folder.appending(path: "widget\(widget).json")
+    static func snapshotFile(_ kind: MenubarWidgetKind) -> URL {
+        folder.appending(path: "\(kind.rawValue).json")
     }
 
-    static func imageFile(widget: Int) -> URL {
-        folder.appending(path: "widget\(widget).png")
+    static func imageFile(_ kind: MenubarWidgetKind) -> URL {
+        folder.appending(path: "\(kind.rawValue).png")
     }
 
-    static func updateName(widget: Int) -> Notification.Name {
-        Notification.Name("\(ThawMenuBarIdentity.bundleIdentifier).extra.widget\(widget).update")
+    static func updateName(_ kind: MenubarWidgetKind) -> Notification.Name {
+        Notification.Name("\(ThawMenuBarIdentity.bundleIdentifier).extra.\(kind.rawValue).update")
     }
 
     static var eventName: Notification.Name {
@@ -157,26 +184,8 @@ nonisolated enum MenubarWidgetChannel {
     }
 }
 
-/// Which feature owns which widget bundle. A feature keeps its number for good,
-/// because the item's place in the menu bar is saved per bundle.
-nonisolated enum MenubarWidgetAssignments {
-    /// The widget for feature: its own number if it has one, else the lowest
-    /// free number. Returns nil when every widget is taken.
-    static func assign(
-        _ feature: String,
-        in assignments: [String: Int],
-        count: Int = MenubarWidgetChannel.count
-    ) -> (widget: Int, assignments: [String: Int])? {
-        if let widget = assignments[feature] {
-            return (widget, assignments)
-        }
-        let taken = Set(assignments.values)
-        guard let free = (1 ... count).first(where: { !taken.contains($0) }) else {
-            return nil
-        }
-        return (free, assignments.merging([feature: free]) { current, _ in current })
-    }
-
+/// Where a widget first goes in the menu bar.
+nonisolated enum MenubarWidgetPlacement {
     /// The section order with item right after anchor (Menubar's own icon),
     /// or first when the anchor isn't in it. An item already there moves.
     static func order(placing item: String, after anchor: String, in order: [String]) -> [String] {

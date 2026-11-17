@@ -313,7 +313,7 @@ struct SettingsView: View {
             AboutSettingsPane(updatesManager: appState.updatesManager)
         case .scripts:
             ScriptsSettingsPane()
-        case .menubarExtras: MenubarExtrasSettingsPane(appearanceManager: appState.appearanceManager)
+        case .menubarWidgets: MenubarWidgetsSettingsPane()
         case .advanced:
             // Advanced was dissolved into General, Layout and Automation; a stale saved pane lands on Layout.
             MenuBarLayoutSettingsPane(itemManager: appState.itemManager)

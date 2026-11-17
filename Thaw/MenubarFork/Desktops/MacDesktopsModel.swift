@@ -134,6 +134,14 @@ nonisolated enum DesktopShortcuts {
         return updated
     }
 
+    /// The shortcut as it's written in menus, such as "⌃⌥⌘1".
+    static func symbols(for shortcut: Shortcut) -> String {
+        let modifiers: [(UInt64, String)] = [(0x40000, "⌃"), (0x80000, "⌥"), (0x20000, "⇧"), (0x100000, "⌘")]
+        let prefix = modifiers.filter { shortcut.modifiers & $0.0 != 0 }.map(\.1).joined()
+        let key = numberKeyCodes.firstIndex(of: shortcut.keyCode).map { String(($0 + 1) % 10) } ?? "key \(shortcut.keyCode)"
+        return prefix + key
+    }
+
     /// The enabled shortcuts by desktop number, from the AppleSymbolicHotKeys dictionary.
     static func parse(_ hotKeys: [String: Any]) -> [Int: Shortcut] {
         var shortcuts: [Int: Shortcut] = [:]

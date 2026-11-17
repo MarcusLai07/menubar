@@ -31,8 +31,10 @@ struct MenubarExtrasTests {
         let text = MenubarDiagnostics(
             version: "3.0.0-beta.6 (abc)",
             widgets: [
-                .init(feature: "desktops", number: 2, isRunning: true, isHidden: false, lastUpdate: now.addingTimeInterval(-4)),
-                .init(feature: "lights", number: 3, isRunning: true, isHidden: true, lastUpdate: nil),
+                .init(name: "Workspaces", position: "right", isRunning: true, isHidden: false, lastUpdate: now.addingTimeInterval(-4)),
+                .init(name: "Mic & Camera", position: "right", isRunning: true, isHidden: true, lastUpdate: nil),
+                .init(name: "Other", position: "left", isRunning: false, isHidden: false, lastUpdate: nil),
+                .init(name: "Off one", position: nil, isRunning: false, isHidden: false, lastUpdate: nil),
             ],
             desktops: 4,
             desktopsWithShortcuts: 4,
@@ -43,8 +45,10 @@ struct MenubarExtrasTests {
             crashes: []
         ).text(now: now)
 
-        #expect(text.contains("desktops (widget 2): running · updated 4s ago"))
-        #expect(text.contains("lights (widget 3): running, hidden"))
+        #expect(text.contains("Workspaces: right, running · updated 4s ago"))
+        #expect(text.contains("Mic & Camera: right, running, hidden"))
+        #expect(text.contains("Other: on the left"))
+        #expect(text.contains("Off one: off"))
         #expect(text.contains("Desktops: 4, with switch shortcuts: 4"))
         #expect(text.contains("Theme: Nord"))
         #expect(text.contains("Camera in use: yes"))
@@ -65,9 +69,9 @@ struct MenubarExtrasTests {
         #expect(paths.first == "/Applications/Menubar.app")
         #expect(paths.contains("/Users/test/Library/Application Support/com.example.Menubar"))
         #expect(paths.contains("/Users/test/Library/Preferences/com.example.Menubar.plist"))
-        #expect(paths.contains("/Users/test/Library/Preferences/com.example.Menubar.extra.widget8.plist"))
+        #expect(paths.contains("/Users/test/Library/Preferences/com.example.Menubar.extra.lights.plist"))
         #expect(paths.contains("/Users/test/Library/Logs/Thaw"))
-        #expect(plan.preferenceDomains.count == 1 + MenubarWidgetChannel.count)
+        #expect(plan.preferenceDomains.count == 1 + MenubarWidgetKind.allCases.count)
         #expect(plan.desktopShortcuts == [1, 3])
         #expect(paths.allSatisfy { $0.hasPrefix("/Users/test/") || $0 == "/Applications/Menubar.app" }, "Nothing outside the app and the home folder")
         #expect(plan.summary.last?.contains("desktops 1, 3") == true)

@@ -359,7 +359,7 @@ final class AppState {
         Defaults.set(current, forKey: .lastWhatsNewVersion)
 
         Task {
-            let allowFetch = settings.advanced.fetchReleaseNotes
+            let allowFetch = settings.advanced.fetchReleaseNotes && Constants.supportsSparkleUpdates
             guard await ChangelogDocument.load(allowFetch: allowFetch).document?.newestRelease != nil else { return }
             activate(withPolicy: .regular)
             openWindow(.whatsNew)

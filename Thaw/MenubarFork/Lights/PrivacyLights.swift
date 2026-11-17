@@ -21,10 +21,13 @@ import Observation
 @Observable
 final class PrivacyLights {
     static let enabledKey = "menubarLightsEnabled"
-    static let feature = "lights"
+    static let positionKey = "menubarWidgetPosition.lights"
 
     @ObservationIgnored private weak var widgets: MenubarWidgets?
-    @ObservationIgnored private var widget: Int?
+    /// Draws the lights on the left side when they're placed there. Set by the app.
+    @ObservationIgnored weak var leftBar: MenubarLeftBar?
+    @ObservationIgnored private var shownAt: MenubarWidgetPosition?
+    @ObservationIgnored private var state = PrivacyLightsModel.State(micInUse: false, cameraInUse: false)
     @ObservationIgnored private var listeners = DeviceListeners()
     @ObservationIgnored private var enabledObserver: NSKeyValueObservation?
     /// The devices listened to, so a device plugged in or out re-registers.
@@ -40,6 +43,23 @@ final class PrivacyLights {
                 UserDefaults.standard.set(newValue, forKey: Self.enabledKey)
             }
             applyEnabled()
+        }
+    }
+
+    /// Right among the menu bar's items, or left after the app's menus.
+    var position: MenubarWidgetPosition {
+        get {
+            access(keyPath: \.position)
+            return UserDefaults.standard.string(forKey: Self.positionKey).flatMap(MenubarWidgetPosition.init(rawValue:)) ?? .right
+        }
+        set {
+            withMutation(keyPath: \.position) {
+                UserDefaults.standard.set(newValue.rawValue, forKey: Self.positionKey)
+            }
+            if isEnabled {
+                hide()
+                show()
+            }
         }
     }
 
@@ -62,10 +82,19 @@ final class PrivacyLights {
     }
 
     private func show() {
-        guard widget == nil, let widgets else { return }
-        widget = widgets.claim(Self.feature) { [weak self] event in
-            self?.handle(event)
+        guard shownAt == nil, let widgets else { return }
+        switch position {
+        case .right:
+            widgets.claim(.lights) { [weak self] event in
+                self?.handle(event)
+            }
+        case .left:
+            leftBar?.set(.lights, MenubarLeftBar.Entry(
+                content: { [weak self] _, _ in self?.leftContent() },
+                onEvent: { [weak self] event in self?.handle(event) }
+            ))
         }
+        shownAt = position
         listen()
         refresh()
     }
@@ -92,16 +121,27 @@ final class PrivacyLights {
 
     private func hide() {
         listeners.stop()
-        if let widget {
-            widgets?.release(widget)
-        }
-        widget = nil
+        widgets?.release(.lights)
+        leftBar?.remove(.lights)
+        shownAt = nil
     }
 
     func refresh() {
-        guard let widget, let widgets else { return }
-        let state = PrivacyLightsModel.State(micInUse: DeviceUse.isMicrophoneInUse(), cameraInUse: DeviceUse.isCameraInUse())
-        widgets.update(widget, snapshot: PrivacyLightsModel.snapshot(for: state), image: PrivacyLightsModel.image(for: state))
+        state = PrivacyLightsModel.State(micInUse: DeviceUse.isMicrophoneInUse(), cameraInUse: DeviceUse.isCameraInUse())
+        switch shownAt {
+        case .right:
+            widgets?.update(.lights, snapshot: PrivacyLightsModel.snapshot(for: state), image: PrivacyLightsModel.image(for: state))
+        case .left:
+            leftBar?.refresh()
+        case nil:
+            return
+        }
+    }
+
+    /// The dots for the left side, or nothing while no device is in use.
+    private func leftContent() -> MenubarLeftBarContent? {
+        guard let image = PrivacyLightsModel.image(for: state) else { return nil }
+        return .image(image, menu: PrivacyLightsModel.snapshot(for: state).menu ?? [])
     }
 
     private func handle(_ event: MenubarWidgetEvent) {

@@ -12,10 +12,13 @@ case $role in
   user) name="Thaw User Switcher" symbol=person.crop.circle ;;
   textinput) name="Thaw Text Input" symbol=keyboard ;;
   slot[1-6]) name="Thaw Stand-In ${role#slot}" symbol=square.dashed ;;
-  widget[1-8]) name="Menubar Widget ${role#widget}" symbol=square.dashed ;;
+  workspaces) name="Workspaces" symbol=rectangle.3.group ;;
+  lights) name="Mic & Camera" symbol=record.circle ;;
   *) echo "unknown role $role" >&2; exit 1 ;;
 esac
 app="$out/$name.app"
+# The name goes into XML below, where a bare "&" (as in "Mic & Camera") is invalid.
+xml_name=${name//&/&amp;}
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp "$exe" "$app/Contents/MacOS/ThawExtraHelper"
@@ -26,7 +29,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleExecutable</key><string>ThawExtraHelper</string>
   <key>CFBundleIdentifier</key><string>$parent.extra.$role</string>
-  <key>CFBundleName</key><string>$name</string>
+  <key>CFBundleName</key><string>$xml_name</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>CFBundleVersion</key><string>1</string>

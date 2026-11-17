@@ -72,7 +72,7 @@ struct WhatsNewView: View {
         .task(id: TaskKey(fetch: appState.settings.advanced.fetchReleaseNotes, update: appState.pendingUpdateVersion)) {
             // Fetched when the Privacy switch allows it, otherwise the last
             // fetched copy; nothing is bundled. Only version 3 releases show.
-            let allowFetch = appState.settings.advanced.fetchReleaseNotes
+            let allowFetch = appState.settings.advanced.fetchReleaseNotes && Constants.supportsSparkleUpdates
             let loaded = await ChangelogDocument.load(allowFetch: allowFetch)
             releases = loaded.document.map { ChangelogDocument.displayReleases(in: $0) } ?? []
             source = loaded.source

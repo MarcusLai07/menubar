@@ -18,6 +18,7 @@ enum MenubarFork {
     static let makeRoom = MakeRoom()
     static let desktops = DesktopsStrip()
     static let lights = PrivacyLights()
+    static let leftBar = MenubarLeftBar()
 
     /// Called from AppDelegate after the app launches.
     static func start(appState: AppState) {
@@ -39,7 +40,7 @@ enum MenubarFork {
                 "\(ThawMenuBarIdentity.bundleIdentifier):\(ControlItemIdentifier.visible.rawValue)"
             )
             controller.setSectionOrder(
-                MenubarWidgetAssignments.order(placing: identifier, after: anchor, in: controller.sectionItemOrder[.visible] ?? []),
+                MenubarWidgetPlacement.order(placing: identifier, after: anchor, in: controller.sectionItemOrder[.visible] ?? []),
                 for: .visible
             )
         }
@@ -49,13 +50,16 @@ enum MenubarFork {
             guard let appState else { return true }
             return stripFits(fullWidth, appState: appState)
         }
+        desktops.leftBar = leftBar
+        lights.leftBar = leftBar
         desktops.start(widgets: widgets)
         lights.start(widgets: widgets)
-        MenubarWidgetDemo.startIfRequested(widgets: widgets)
         // After Thaw's own onboarding and the widgets have started.
         Task { @MainActor [weak appState] in
             try? await Task.sleep(for: .seconds(4))
             if let appState {
+                // The layout's controller is only running once launch has settled.
+                MenubarWidgets.removeNumberedWidgetLeftovers(controller: appState.menuBarManager.sectionController)
                 MenubarSetup.showIfNeeded(appState: appState)
             }
         }
@@ -74,74 +78,10 @@ extension MenubarFork {
             overflowControlBounds: appState.menuBarManager.sectionController.nativeOverflowControlBounds(on: screen.displayID)
         )
         guard let available = capacity.availableWidth(applicationMenus: .visible) else { return true }
-        let stripBundle = MenubarWidgetChannel.bundleIdentifier(widget: widgets.widgetNumber(for: DesktopsStrip.feature) ?? 0)
+        let stripBundle = MenubarWidgetChannel.bundleIdentifier(.workspaces)
         let others = itemManager.itemCache[.visible]
             .filter { "\($0.tag.namespace)" != stripBundle && $0.tag != .controlCenter }
             .reduce(0) { $0 + $1.bounds.width }
         return DesktopsStripModel.fitsFull(fullWidth: fullWidth, availableWidth: available, otherItemsWidth: others)
-    }
-}
-
-/// A hidden check that the widget helpers work end to end. Turn it on with
-/// `defaults write com.marcuslai.Menubar MenubarWidgetDemo -bool true` and relaunch.
-///
-/// A left click counts up in the title; a right click swaps to a menu, whose
-/// entries swap back or remove the demo.
-@MainActor
-enum MenubarWidgetDemo {
-    private static let key = "MenubarWidgetDemo"
-    private static var widget: Int?
-    private static var clicks = 0
-    private static var showsMenu = false
-
-    static func startIfRequested(widgets: MenubarWidgets) {
-        guard UserDefaults.standard.bool(forKey: key) else { return }
-        // The section controller starts during launch; claim once it can place the widget.
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(3))
-            widget = widgets.claim("demo") { event in handle(event, widgets: widgets) }
-            show(widgets)
-        }
-    }
-
-    private static func handle(_ event: MenubarWidgetEvent, widgets: MenubarWidgets) {
-        switch event {
-        case let .click(_, isRightClick):
-            if isRightClick {
-                showsMenu = true
-            } else {
-                clicks += 1
-            }
-        case .menu(id: "clicks"):
-            showsMenu = false
-        case .menu(id: "remove"):
-            UserDefaults.standard.set(false, forKey: key)
-            if let widget {
-                widgets.release(widget)
-            }
-            widget = nil
-            return
-        case .menu, .segment:
-            return
-        }
-        show(widgets)
-    }
-
-    private static func show(_ widgets: MenubarWidgets) {
-        guard let widget else { return }
-        var snapshot = MenubarWidgetSnapshot(
-            title: "Menubar \(clicks)",
-            symbol: "checkmark.seal",
-            toolTip: "Menubar widget demo"
-        )
-        if showsMenu {
-            snapshot.menu = [
-                .init(title: "Clicked \(clicks) times"),
-                .init(id: "clicks", title: "Back to counting clicks"),
-                .separator,
-                .init(id: "remove", title: "Remove the demo"),
-            ]
-        }
-        widgets.update(widget, snapshot: snapshot)
     }
 }

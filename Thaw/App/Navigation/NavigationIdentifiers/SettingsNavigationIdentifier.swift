@@ -17,7 +17,7 @@ enum SettingsNavigationIdentifier: String, @MainActor NavigationIdentifier {
     case spaces = "Spaces"
     case menuBarAppearance = "Menu Bar Appearance"
     /// The Menubar fork's own page (Thaw/MenubarFork/Settings).
-    case menubarExtras = "Menubar Extras"
+    case menubarWidgets = "Menubar Widgets"
     case hotkeys = "Hotkeys"
     case profiles = "Profiles"
     case advanced = "Advanced"
@@ -49,7 +49,7 @@ enum SettingsNavigationIdentifier: String, @MainActor NavigationIdentifier {
         case .displays: "Displays & Spaces"
         case .spaces: "Spaces"
         case .menuBarAppearance: "Appearance"
-        case .menubarExtras: "Extras"
+        case .menubarWidgets: "Widgets"
         case .hotkeys: "Shortcuts"
         case .profiles: "Profiles"
         case .advanced: "Advanced"
@@ -76,7 +76,7 @@ enum SettingsNavigationIdentifier: String, @MainActor NavigationIdentifier {
         case .displays: "Settings for each display and Space"
         case .spaces: "Layouts for each space"
         case .menuBarAppearance: "Colour, shape and borders"
-        case .menubarExtras: "Desktops, widgets, setup and uninstall"
+        case .menubarWidgets: "Workspaces and Mic & Camera, left or right"
         case .hotkeys: "Keyboard shortcuts"
         case .profiles: "Saved layouts to switch between"
         case .advanced: "Advanced options"
@@ -100,7 +100,7 @@ enum SettingsNavigationIdentifier: String, @MainActor NavigationIdentifier {
         case .displays: .systemSymbol("display")
         case .spaces: .systemSymbol("square.on.square.dashed")
         case .menuBarAppearance: .systemSymbol("swatchpalette")
-        case .menubarExtras: .systemSymbol("sparkles")
+        case .menubarWidgets: .systemSymbol("menubar.rectangle")
         case .hotkeys: .systemSymbol("keyboard")
         case .profiles: .systemSymbol("person.crop.rectangle.stack")
         case .advanced: .systemSymbol("gearshape.2")
@@ -125,7 +125,7 @@ extension SettingsNavigationIdentifier {
         case .general, .hotkeys, .profiles, .privacy: .teal
         case .automation, .triggers, .scripts, .widgets: .indigo
         case .theLab, .advanced, .tools, .about: .gray
-        case .menubarExtras: .purple
+        case .menubarWidgets: .purple
         }
     }
 }

@@ -11,11 +11,13 @@ import AppKit
 /// Settings or copy into a bug report.
 nonisolated struct MenubarDiagnostics: Equatable {
     struct Widget: Equatable {
-        var feature: String
-        var number: Int
+        var name: String
+        /// "right", "left", or nil when the widget is off.
+        var position: String?
+        /// Whether the right side's helper is running.
         var isRunning: Bool
         var isHidden: Bool
-        /// When the app last wrote what the widget shows.
+        /// When the app last wrote what the helper shows.
         var lastUpdate: Date?
     }
 
@@ -41,13 +43,8 @@ nonisolated struct MenubarDiagnostics: Equatable {
     func text(now: Date = Date()) -> String {
         var lines = ["Menubar \(version)", ""]
         lines.append("Widgets:")
-        if widgets.isEmpty {
-            lines.append("  none claimed")
-        }
         for widget in widgets {
-            let state = widget.isRunning ? (widget.isHidden ? "running, hidden" : "running") : "not running"
-            let updated = widget.lastUpdate.map { " · updated \(Int(now.timeIntervalSince($0)))s ago" } ?? ""
-            lines.append("  \(widget.feature) (widget \(widget.number)): \(state)\(updated)")
+            lines.append("  \(widget.name): \(Self.state(of: widget, now: now))")
         }
         lines.append("")
         lines.append("Desktops: \(desktops), with switch shortcuts: \(desktopsWithShortcuts)")
@@ -58,6 +55,20 @@ nonisolated struct MenubarDiagnostics: Equatable {
         lines.append("Crash reports in the last 7 days: \(crashes.count)")
         lines += crashes.map { "  \($0.name)" }
         return lines.joined(separator: "\n")
+    }
+
+    /// A widget's state in a few words.
+    static func state(of widget: Widget, now: Date = Date()) -> String {
+        switch widget.position {
+        case nil:
+            return "off"
+        case "left":
+            return "on the left"
+        default:
+            let state = widget.isRunning ? (widget.isHidden ? "running, hidden" : "running") : "not running"
+            let updated = widget.lastUpdate.map { " · updated \(Int(now.timeIntervalSince($0)))s ago" } ?? ""
+            return "right, \(state)\(updated)"
+        }
     }
 
     /// Crash reports from Menubar or its helpers, newest first.
@@ -77,14 +88,17 @@ enum MenubarDiagnosticsReader {
     static func read() -> MenubarDiagnostics {
         let info = Bundle.main.infoDictionary
         let version = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["GitCommitSHA"] as? String ?? "?"))"
-        let assignments = (UserDefaults.standard.dictionary(forKey: "MenubarWidgetAssignments") as? [String: Int]) ?? [:]
-        let widgets = assignments.sorted { $0.value < $1.value }.map { feature, number in
-            let bundle = MenubarWidgetChannel.bundleIdentifier(widget: number)
-            let file = MenubarWidgetChannel.snapshotFile(widget: number)
+        let positions: [MenubarWidgetKind: MenubarWidgetPosition?] = [
+            .workspaces: MenubarFork.desktops.isEnabled ? MenubarFork.desktops.position : nil,
+            .lights: MenubarFork.lights.isEnabled ? MenubarFork.lights.position : nil,
+        ]
+        let widgets = MenubarWidgetKind.allCases.map { kind in
+            let bundle = MenubarWidgetChannel.bundleIdentifier(kind)
+            let file = MenubarWidgetChannel.snapshotFile(kind)
             let snapshot = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(MenubarWidgetSnapshot.self, from: $0) }
             return MenubarDiagnostics.Widget(
-                feature: feature,
-                number: number,
+                name: kind.name,
+                position: positions[kind]??.rawValue,
                 isRunning: NSRunningApplication.runningApplications(withBundleIdentifier: bundle).contains { !$0.isTerminated },
                 isHidden: snapshot?.isHidden == true,
                 lastUpdate: (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate

@@ -146,9 +146,18 @@ struct DesktopsStripModelTests {
         #expect(!DesktopsStripModel.fitsFull(fullWidth: 100, availableWidth: 500, otherItemsWidth: 401))
     }
 
+    @Test("Each display's left-side strip shows its own desktops, or the shared list")
+    func perDisplay() {
+        let desktops = sample()
+        #expect(DesktopsStripModel.desktops(desktops, onDisplay: "laptop").map(\.spaceID) == [405])
+        #expect(DesktopsStripModel.desktops(desktops, onDisplay: "main").count == 3)
+        let shared = [MacDesktop(spaceID: 1, displayIdentifier: "Main", number: 1, isCurrent: true, apps: [], windows: [])]
+        #expect(DesktopsStripModel.desktops(shared, onDisplay: "ANY-UUID").count == 1)
+    }
+
     @Test("A tile click comes back with its id and the icon under it")
     func segmentEvent() {
-        #expect(MenubarWidgetEvent.parse(["widget": 1, "kind": "segment", "id": "2", "icon": 1])?.event == .segment(id: "2", icon: 1))
-        #expect(MenubarWidgetEvent.parse(["widget": 1, "kind": "segment", "id": "2", "icon": -1])?.event == .segment(id: "2", icon: nil))
+        #expect(MenubarWidgetEvent.parse(["widget": "workspaces", "kind": "segment", "id": "2", "icon": 1])?.event == .segment(id: "2", icon: 1))
+        #expect(MenubarWidgetEvent.parse(["widget": "workspaces", "kind": "segment", "id": "2", "icon": -1])?.event == .segment(id: "2", icon: nil))
     }
 }

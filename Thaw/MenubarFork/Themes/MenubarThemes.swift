@@ -71,6 +71,27 @@ enum MenubarThemes {
         return configuration
     }
 
+    /// The gallery theme the look matches now, or nil when its colours were
+    /// changed by hand since. Compared as the colours a saved theme would hold,
+    /// so it also holds after a relaunch.
+    static func matchingTheme(for configuration: MenuBarAppearanceConfigurationV2) -> MenubarTheme? {
+        MenubarThemeGallery.themes.first { matches($0, configuration) }
+    }
+
+    static func matches(_ theme: MenubarTheme, _ configuration: MenuBarAppearanceConfigurationV2) -> Bool {
+        if theme.name == MenubarThemeGallery.defaultName {
+            let defaults = MenuBarAppearanceConfigurationV2.defaultConfiguration
+            return configuration.lightModeConfiguration == defaults.lightModeConfiguration
+                && configuration.darkModeConfiguration == defaults.darkModeConfiguration
+        }
+        // Only what the theme wrote into Thaw's look can drift: the bar and its border.
+        let saved = MenubarThemeMapping.theme(named: theme.name, from: configuration, colors: nil)
+        let same = { (a: MenubarThemeTokens, b: MenubarThemeTokens) in
+            a.bar == b.bar && a.barOpacity == b.barOpacity && a.border == b.border
+        }
+        return configuration.isDynamic && same(saved.light, theme.light) && same(saved.dark, theme.dark) && saved.glass == theme.glass
+    }
+
     // MARK: Files
 
     static var fileType: UTType {

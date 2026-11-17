@@ -36,7 +36,7 @@ struct SimpleModeSettingsPane: View {
                 alwaysHiddenToggle
                 previewToggle
                 hiddenSectionHotkeyRow
-                updatesToggle
+                if Constants.supportsSparkleUpdates { updatesToggle }
             }
         }
     }

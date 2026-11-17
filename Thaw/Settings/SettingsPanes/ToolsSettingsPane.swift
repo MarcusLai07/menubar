@@ -94,6 +94,7 @@ struct ToolsSettingsPane: View {
         ThawSection("Diagnostics") {
             diagnosticLogging
         }
+        MenubarDiagnosticsSection()
         // The move record is the log's live view, so it shows only while
         // the log is being written.
         if settings.enableDiagnosticLogging {

@@ -19,7 +19,7 @@ struct UXRefreshNavigationTests {
     func sidebarGroups() {
         #expect(SettingsSidebarPanes.groups.map(\.heading) == [nil, "Modules", "Manage", nil])
         #expect(SettingsSidebarPanes.all == [
-            .general, .menuBarLayout, .visibility, .menuBarAppearance, .menubarExtras, .thawBar, .displays, .hotkeys,
+            .general, .menuBarLayout, .visibility, .menuBarAppearance, .menubarWidgets, .thawBar, .displays, .hotkeys,
             .profiles, .automation, .theLab,
             .privacy, .tools,
             .about,

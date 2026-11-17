@@ -89,6 +89,27 @@ struct MenubarThemeTests {
         #expect(saved.dark == gruvbox.dark)
     }
 
+    @MainActor
+    @Test("The gallery recognises the theme the look came from, and not once a colour changes")
+    func matching() throws {
+        let nord = try theme(named: "Nord")
+        let clear = try theme(named: "Clear Glass")
+        var configuration = MenubarThemes.configuration(for: nord, from: .defaultConfiguration)
+        #expect(MenubarThemes.matchingTheme(for: configuration)?.name == "Nord")
+        #expect(MenubarThemes.matchingTheme(for: MenubarThemes.configuration(for: clear, from: .defaultConfiguration))?.name == "Clear Glass")
+        #expect(MenubarThemes.matchingTheme(for: .defaultConfiguration)?.name == MenubarThemeGallery.defaultName)
+
+        configuration.darkModeConfiguration.tintOpacity = 0.5
+        #expect(MenubarThemes.matchingTheme(for: configuration) == nil, "Changed by hand: a custom look")
+    }
+
+    @Test("Shortcuts read as their symbols")
+    func shortcutSymbols() {
+        let ctrlOptCmd: UInt64 = 0x40000 | 0x80000 | 0x100000
+        #expect(DesktopShortcuts.symbols(for: .init(keyCode: 18, modifiers: ctrlOptCmd)) == "⌃⌥⌘1")
+        #expect(DesktopShortcuts.symbols(for: .init(keyCode: 29, modifiers: ctrlOptCmd | 0x20000)) == "⌃⌥⇧⌘0")
+    }
+
     @Test("Tile colours come from the theme, with readable text on the accent; Default has none")
     func widgetColours() throws {
         let catppuccin = try theme(named: "Catppuccin")

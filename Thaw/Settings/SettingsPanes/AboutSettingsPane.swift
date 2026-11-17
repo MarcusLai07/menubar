@@ -32,7 +32,7 @@ struct AboutSettingsPane: View {
         ScrollView {
             VStack(spacing: 24) {
                 identity
-                updates
+                if Constants.supportsSparkleUpdates { updates } else { MenubarAboutBuildNote() }
                 actions
                 footer
             }
@@ -64,7 +64,7 @@ struct AboutSettingsPane: View {
         VStack(spacing: 16) {
             VStack(spacing: 8) {
                 HStack(spacing: 12) {
-                    Text(verbatim: "Thaw")
+                    Text(verbatim: MenubarAbout.name)
                         .font(.system(size: Self.nameSize, weight: .semibold))
                         .accessibilityAddTraits(.isHeader)
                     Image(nsImage: applicationIcon)
@@ -73,7 +73,7 @@ struct AboutSettingsPane: View {
                         .frame(width: Self.iconSize, height: Self.iconSize)
                         .accessibilityHidden(true)
                 }
-                Text("The open source menu bar manager for macOS")
+                Text(MenubarAbout.tagline)
                     .font(.callout)
                     .foregroundStyle(ThawInk.supporting)
                     .multilineTextAlignment(.center)
@@ -119,8 +119,8 @@ struct AboutSettingsPane: View {
             Button("What’s New") {
                 appState.openWindow(.whatsNew)
             }
-            Button("Report a Bug") {
-                openURL(Constants.issuesURL)
+            Button(MenubarAbout.reportBugTitle) {
+                MenubarAbout.reportBug()
             }
             // A plain button that pops the menu, so it takes the same style,
             // size and corner as its neighbours; a SwiftUI Menu does not.
@@ -184,10 +184,10 @@ struct AboutSettingsPane: View {
         let appState = appState
         let openURL = openURL
         menu.addItem(item(String(localized: "Frequent Issues"), "questionmark.circle") { openURL(Constants.frequentIssuesURL) })
-        menu.addItem(item(String(localized: "Show Welcome Screens Again"), "hand.wave") { appState.replayOnboarding() })
+        menu.addItem(item(String(localized: "Show Welcome Screens Again"), "hand.wave") { MenubarSetup.replayWithThaw(appState: appState) })
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Join the Discord"), "bubble.left.and.bubble.right") { openURL(Constants.discordURL) })
-        menu.addItem(item(String(localized: "Help Translate"), "globe") { openURL(Constants.translateURL) })
+        menu.addItem(item(String(localized: "Uninstall Menubar…"), "trash") { MenubarUninstaller.confirmAndUninstall() })
         menu.addItem(.separator())
         menu.addItem(item("Floe", "snowflake") { openURL(Constants.floeURL) })
         guard let anchor = menuAnchor.view else { return }

@@ -75,6 +75,12 @@ enum MacDesktops {
         }
     }
 
+    /// The identifier the window server files a display's Spaces under: its UUID.
+    static func displayIdentifier(of screen: NSScreen) -> String? {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(screen.displayID)?.takeRetainedValue() else { return nil }
+        return CFUUIDCreateString(nil, uuid) as String?
+    }
+
     // MARK: Switching
 
     static let hotKeysDomain = "com.apple.symbolichotkeys"

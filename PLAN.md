@@ -214,6 +214,17 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
    - **Test runs:** the fork no longer starts inside the test host (`TestHosting`). It used to launch widget helpers into the real menu bar during tests.
    - **Thaw's full suite on this Mac (2026-11-17):** 3,561 passed. `SwapBarManagerTests/displayChangeRepositions` fails on unmodified Thaw beta 6 here too; it measures the live screen.
 
+6. **Settings review and the left side: built (2026-11-17).** See `SETTINGS_REVIEW.md` for every item and where it went.
+   - **Widgets page** (replaces Extras): Workspaces and Mic & Camera, each added or removed and placed Left (after the app menus) or Right (with the menu bar items).
+   - **Named helpers:** `…extra.workspaces` ("Workspaces") and `…extra.lights` ("Mic & Camera") replace the numbered widget slots, and the demo is gone. Thaw's layout now names them properly.
+   - **Left side** (`Thaw/MenubarFork/LeftBar/`): a panel per display, one level above the menu bar, just after the frontmost app's menus and short of the notch (or the middle without one). It shows that display's own desktops, folds to numbers when tight, hides when there's no room, under full-screen apps, or with an auto-hidden menu bar, and matches the bar's light or dark icons when Screen Recording allows reading them.
+   - **Moved:** Make room to Visibility; Menubar's diagnostics under Troubleshooting › Diagnostics; Uninstall to About › ⋯; the welcome replay to About's existing item.
+   - **Fixed in Thaw's pages for the fork:**
+     - About says Menubar, based on Thaw;
+     - the dead update controls are hidden;
+     - Report a Bug copies diagnostics;
+     - no changelog download, so Privacy's "no network calls" is true.
+
 ## Before Phase 2: AeroSpace (you set it up)
 
 - Install it with `brew install --cask nikitabobko/tap/aerospace` and grant it Accessibility.

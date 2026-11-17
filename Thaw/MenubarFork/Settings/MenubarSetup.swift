@@ -52,6 +52,34 @@ enum MenubarSetup {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// About's "Show Welcome Screens Again": Thaw's welcome, then this one
+    /// once Thaw's window closes.
+    static func replayWithThaw(appState: AppState) {
+        appState.replayOnboarding()
+        if let replayObserver {
+            NotificationCenter.default.removeObserver(replayObserver)
+        }
+        replayObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
+            let window = note.object as? NSWindow
+            MainActor.assumeIsolated {
+                guard window?.identifier?.rawValue.hasPrefix(ThawWindowIdentifier.permissions.rawValue) == true else { return }
+                if let replayObserver {
+                    NotificationCenter.default.removeObserver(replayObserver)
+                }
+                replayObserver = nil
+                Task { @MainActor [weak appState] in
+                    try? await Task.sleep(for: .milliseconds(400))
+                    if let appState {
+                        show(appState: appState)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Waits for Thaw's welcome to close, while a replay is pending.
+    private static var replayObserver: (any NSObjectProtocol)?
+
     private static func close() {
         UserDefaults.standard.set(currentVersion, forKey: doneKey)
         window?.close()
@@ -68,7 +96,7 @@ private struct MenubarSetupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Menubar adds a few things to Thaw. Set them up now, or later in Settings › Extras.")
+            Text("Menubar adds a few things to Thaw. Set them up now, or later in Settings › Widgets.")
                 .foregroundStyle(.secondary)
             step(
                 "Desktops",

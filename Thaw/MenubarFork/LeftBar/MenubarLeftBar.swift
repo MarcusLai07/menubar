@@ -1,0 +1,243 @@
+//
+//  MenubarLeftBar.swift
+//  Project: Thaw
+//
+//  Copyright (Thaw) © 2026 Toni Förster
+//  Licensed under the GNU GPLv3
+
+import AppKit
+import MenuBarModel
+import SwiftUI
+
+/// Where a widget sits: among the menu bar's items on the right, as a helper's
+/// status item, or on the left after the app's menus, in a panel of Menubar's own.
+nonisolated enum MenubarWidgetPosition: String, CaseIterable, Identifiable {
+    case left
+    case right
+
+    var id: String {
+        rawValue
+    }
+}
+
+/// What a widget shows on the left side for one display.
+enum MenubarLeftBarContent {
+    case tiles(segments: [MenubarWidgetSegment], colors: MenubarWidgetColors?, menu: [MenubarWidgetMenuEntry])
+    case image(NSImage, menu: [MenubarWidgetMenuEntry])
+}
+
+/// Widgets placed on the left side of the menu bar.
+///
+/// macOS only gives status items the right side, so these are drawn in a
+/// panel per display, just above the menu bar, right after the frontmost
+/// app's menus. The real menu bar stays as it is. Each display's panel shows
+/// that display's own content (its own desktops, for Workspaces).
+@MainActor
+final class MenubarLeftBar {
+    struct Entry {
+        /// The content for a display, full or folded to fit.
+        var content: (_ screen: NSScreen, _ compact: Bool) -> MenubarLeftBarContent?
+        var onEvent: (MenubarWidgetEvent) -> Void
+    }
+
+    private var entries: [MenubarWidgetKind: Entry] = [:]
+    private var panels: [CGDirectDisplayID: NSPanel] = [:]
+    private var shades: [CGDirectDisplayID: NSAppearance.Name] = [:]
+    private var observers: [any NSObjectProtocol] = []
+    /// What each display's panel was last laid out from, so an unchanged
+    /// refresh costs a comparison instead of new views.
+    private var laidOutFrom: [CGDirectDisplayID: String] = [:]
+
+    func set(_ kind: MenubarWidgetKind, _ entry: Entry) {
+        entries[kind] = entry
+        startIfNeeded()
+        refresh()
+    }
+
+    func remove(_ kind: MenubarWidgetKind) {
+        entries[kind] = nil
+        refresh()
+    }
+
+    // MARK: Lifetime
+
+    /// Refreshes come from app switches (the app menus' length), Space and
+    /// screen changes, and each widget's own updates; there's no timer.
+    private func startIfNeeded() {
+        guard observers.isEmpty else { return }
+        let workspace = NSWorkspace.shared.notificationCenter
+        observers = [
+            workspace.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.refresh() }
+            },
+            workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.shades = [:]
+                    self?.refresh()
+                }
+            },
+            NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.refresh() }
+            },
+        ]
+    }
+
+    private func stop() {
+        for observer in observers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+            NotificationCenter.default.removeObserver(observer)
+        }
+        observers = []
+        for panel in panels.values {
+            panel.orderOut(nil)
+        }
+        panels = [:]
+        laidOutFrom = [:]
+    }
+
+    // MARK: Drawing
+
+    /// Lays out every display's panel again.
+    func refresh() {
+        guard !entries.isEmpty else {
+            stop()
+            return
+        }
+        var seen = Set<CGDirectDisplayID>()
+        for screen in NSScreen.screens {
+            seen.insert(screen.displayID)
+            refresh(screen)
+        }
+        for (display, panel) in panels where !seen.contains(display) {
+            panel.orderOut(nil)
+            panels[display] = nil
+            laidOutFrom[display] = nil
+        }
+    }
+
+    private func refresh(_ screen: NSScreen) {
+        let display = screen.displayID
+        guard Self.menuBarShows(on: screen) else {
+            panels[display]?.orderOut(nil)
+            laidOutFrom[display] = nil
+            return
+        }
+        let ordered = MenubarWidgetKind.allCases.compactMap { kind in entries[kind].map { (kind, $0) } }
+        let full = ordered.compactMap { kind, entry in entry.content(screen, false).map { (kind, $0, entry.onEvent) } }
+        let compact = ordered.compactMap { kind, entry in entry.content(screen, true).map { (kind, $0, entry.onEvent) } }
+        let height = screen.getMenuBarHeightEstimate()
+        let menusEnd = screen.getApplicationMenuFrame()?.maxX
+        let inputs = [
+            full.map { Self.signature($0.1) }.joined(separator: "|"),
+            "\(String(describing: menusEnd))", "\(screen.frame)", "\(height)",
+            shades[display]?.rawValue ?? "",
+        ].joined(separator: "#")
+        if inputs == laidOutFrom[display], panels[display]?.isVisible == true {
+            return
+        }
+        laidOutFrom[display] = inputs
+        let fullView = MenubarLeftBarView(items: full.map { .init(kind: $0.0, content: $0.1, onEvent: $0.2) })
+        let compactView = MenubarLeftBarView(items: compact.map { .init(kind: $0.0, content: $0.1, onEvent: $0.2) })
+        let fullWidth = NSHostingView(rootView: fullView).fittingSize.width
+        let compactWidth = NSHostingView(rootView: compactView).fittingSize.width
+        guard !full.isEmpty,
+              let placement = MenubarLeftBarPlacement.place(
+                  screenFrame: screen.frame,
+                  menuBarHeight: height,
+                  appMenusMaxX: menusEnd,
+                  notchMinX: screen.frameOfNotch?.minX,
+                  fullWidth: fullWidth,
+                  compactWidth: compactWidth
+              )
+        else {
+            panels[display]?.orderOut(nil)
+            return
+        }
+        let panel = panels[display] ?? makePanel()
+        panels[display] = panel
+        panel.appearance = shades[display].flatMap(NSAppearance.init(named:))
+        panel.contentView = NSHostingView(rootView: placement.compact ? compactView : fullView)
+        panel.setFrame(placement.frame, display: true)
+        panel.orderFrontRegardless()
+        readShadeIfNeeded(screen)
+    }
+
+    /// What content shows, as text, for telling a change from a repeat.
+    private static func signature(_ content: MenubarLeftBarContent) -> String {
+        switch content {
+        case let .tiles(segments, colors, menu):
+            let tiles = segments.map { "\($0.id),\($0.title ?? ""),\($0.icons ?? []),\($0.isSelected == true)" }.joined(separator: ";")
+            return "tiles:\(tiles):\(String(describing: colors)):\(menu.map { $0.title ?? "" })"
+        case let .image(image, menu):
+            return "image:\(image.size):\(menu.map { $0.title ?? "" })"
+        }
+    }
+
+    private func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        // Above the menu bar and Thaw's tint (both lower), below the menus that open from it.
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        return panel
+    }
+
+    /// Whether display's menu bar is on screen: not under a full-screen app,
+    /// and not set to hide itself.
+    private static func menuBarShows(on screen: NSScreen) -> Bool {
+        if UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["_HIHideMenuBar"] as? Bool == true {
+            return false
+        }
+        guard let space = Bridging.getCurrentSpaceID(for: screen.displayID) else { return true }
+        return !Bridging.isSpaceFullscreen(space)
+    }
+
+    /// The menu bar's icons are light or dark depending on the wallpaper;
+    /// the panel matches them once it can read them (with Screen Recording).
+    private func readShadeIfNeeded(_ screen: NSScreen) {
+        let display = screen.displayID
+        guard shades[display] == nil else { return }
+        shades[display] = NSApp.effectiveAppearance.name
+        Task { @MainActor [weak self] in
+            guard let shade = await MenuBarIconShade.read(displayID: display) else { return }
+            // Light icons sit on a dark bar, and dark icons on a light one.
+            self?.shades[display] = shade == .light ? .darkAqua : .aqua
+            self?.panels[display]?.appearance = NSAppearance(named: shade == .light ? .darkAqua : .aqua)
+        }
+    }
+}
+
+/// Where the left-side panel goes, kept apart from AppKit so it can be tested.
+nonisolated enum MenubarLeftBarPlacement {
+    /// Room kept after the last app menu.
+    static let gapAfterMenus: CGFloat = 14
+    /// Room kept before the notch.
+    static let notchClearance: CGFloat = 10
+
+    /// The panel's frame, right after the app menus and short of the notch
+    /// (or the middle of a display without one), and whether it had to fold
+    /// to fit. Nil when not even the folded content fits.
+    static func place(
+        screenFrame: CGRect,
+        menuBarHeight: CGFloat,
+        appMenusMaxX: CGFloat?,
+        notchMinX: CGFloat?,
+        fullWidth: CGFloat,
+        compactWidth: CGFloat
+    ) -> (frame: CGRect, compact: Bool)? {
+        let start = (appMenusMaxX ?? screenFrame.minX + 60) + gapAfterMenus
+        let limit = notchMinX.map { $0 - notchClearance } ?? screenFrame.midX
+        let y = screenFrame.maxY - menuBarHeight
+        if start + fullWidth <= limit {
+            return (CGRect(x: start, y: y, width: fullWidth, height: menuBarHeight), false)
+        }
+        if start + compactWidth <= limit {
+            return (CGRect(x: start, y: y, width: compactWidth, height: menuBarHeight), true)
+        }
+        return nil
+    }
+}

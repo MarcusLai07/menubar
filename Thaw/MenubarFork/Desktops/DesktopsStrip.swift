@@ -17,7 +17,7 @@ final class DesktopsStrip {
     static let enabledKey = "menubarDesktopsEnabled"
     /// Whether new desktops get a shortcut without asking. Off until turned on.
     static let autoShortcutsKey = "menubarDesktopsAutoShortcuts"
-    static let feature = "desktops"
+    static let positionKey = "menubarWidgetPosition.workspaces"
     /// Catches windows opening, closing or moving between desktops, which
     /// macOS sends no notification for.
     private static let refreshInterval: Duration = .seconds(3)
@@ -30,7 +30,10 @@ final class DesktopsStrip {
     /// Whether the strip at this width fits the active menu bar beside the
     /// other items. Supplied by the app, which can measure the bar; nil assumes it fits.
     @ObservationIgnored var fitsMenuBar: ((CGFloat) -> Bool)?
-    @ObservationIgnored private var widget: Int?
+    /// Draws the strip on the left side when it's placed there. Set by the app.
+    @ObservationIgnored weak var leftBar: MenubarLeftBar?
+    /// Where the strip is showing now, if it is.
+    @ObservationIgnored private var shownAt: MenubarWidgetPosition?
     @ObservationIgnored private var desktops: [MacDesktop] = []
     @ObservationIgnored private var refreshLoop: Task<Void, Never>?
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
@@ -66,6 +69,23 @@ final class DesktopsStrip {
         }
     }
 
+    /// Right among the menu bar's items, or left after the app's menus.
+    var position: MenubarWidgetPosition {
+        get {
+            access(keyPath: \.position)
+            return UserDefaults.standard.string(forKey: Self.positionKey).flatMap(MenubarWidgetPosition.init(rawValue:)) ?? .right
+        }
+        set {
+            withMutation(keyPath: \.position) {
+                UserDefaults.standard.set(newValue.rawValue, forKey: Self.positionKey)
+            }
+            if isEnabled {
+                hide()
+                show()
+            }
+        }
+    }
+
     /// Whether some desktop can't be switched to from the strip yet.
     var isMissingShortcuts: Bool {
         desktopNumbers.contains { !enabledShortcuts.contains($0) }
@@ -93,10 +113,19 @@ final class DesktopsStrip {
     }
 
     private func show() {
-        guard widget == nil, let widgets else { return }
-        widget = widgets.claim(Self.feature) { [weak self] event in
-            self?.handle(event)
+        guard shownAt == nil, let widgets else { return }
+        switch position {
+        case .right:
+            widgets.claim(.workspaces) { [weak self] event in
+                self?.handle(event)
+            }
+        case .left:
+            leftBar?.set(.workspaces, MenubarLeftBar.Entry(
+                content: { [weak self] screen, compact in self?.leftContent(for: screen, compact: compact) },
+                onEvent: { [weak self] event in self?.handle(event) }
+            ))
         }
+        shownAt = position
         let center = NSWorkspace.shared.notificationCenter
         let names: [Notification.Name] = [
             NSWorkspace.activeSpaceDidChangeNotification,
@@ -124,10 +153,9 @@ final class DesktopsStrip {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
         observers = []
-        if let widget {
-            widgets?.release(widget)
-        }
-        widget = nil
+        widgets?.release(.workspaces)
+        leftBar?.remove(.workspaces)
+        shownAt = nil
     }
 
     /// Reads the desktops and shortcuts again, and redraws the strip.
@@ -136,16 +164,33 @@ final class DesktopsStrip {
         desktopNumbers = desktops.compactMap(\.number)
         enabledShortcuts = Set(MacDesktops.shortcuts().keys)
         setUpNewDesktopsIfAllowed()
-        guard let widget, let widgets else { return }
+        if shownAt == .left {
+            leftBar?.refresh()
+            return
+        }
+        guard shownAt == .right, let widgets else { return }
         // On a crowded bar the app icons fold away, leaving the desktop numbers.
         let full = DesktopsStripModel.segments(for: desktops)
         let fits = fitsMenuBar?(DesktopsStripModel.estimatedWidth(of: full)) ?? true
-        widgets.update(widget, snapshot: MenubarWidgetSnapshot(
+        widgets.update(.workspaces, snapshot: MenubarWidgetSnapshot(
             toolTip: String(localized: "Desktops"),
             menu: DesktopsStripModel.menu(for: desktops, missingShortcuts: isMissingShortcuts),
             segments: fits ? full : DesktopsStripModel.compact(full),
             colors: MenubarThemes.widgetColors
         ))
+    }
+
+    /// The left side's strip for one display: that display's desktops only,
+    /// since each display has a panel of its own there.
+    private func leftContent(for screen: NSScreen, compact: Bool) -> MenubarLeftBarContent? {
+        let own = DesktopsStripModel.desktops(desktops, onDisplay: MacDesktops.displayIdentifier(of: screen))
+        guard !own.isEmpty else { return nil }
+        let segments = DesktopsStripModel.segments(for: own)
+        return .tiles(
+            segments: compact ? DesktopsStripModel.compact(segments) : segments,
+            colors: MenubarThemes.widgetColors,
+            menu: DesktopsStripModel.menu(for: own, missingShortcuts: isMissingShortcuts)
+        )
     }
 
     // MARK: Shortcuts
