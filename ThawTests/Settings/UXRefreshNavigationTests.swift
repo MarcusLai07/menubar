@@ -19,7 +19,7 @@ struct UXRefreshNavigationTests {
     func sidebarGroups() {
         #expect(SettingsSidebarPanes.groups.map(\.heading) == [nil, "Modules", "Manage", nil])
         #expect(SettingsSidebarPanes.all == [
-            .general, .menuBarLayout, .visibility, .menuBarAppearance, .thawBar, .displays, .hotkeys,
+            .general, .menuBarLayout, .visibility, .menuBarAppearance, .menubarExtras, .thawBar, .displays, .hotkeys,
             .profiles, .automation, .theLab,
             .privacy, .tools,
             .about,
@@ -30,8 +30,8 @@ struct UXRefreshNavigationTests {
     func headingsAndGaps() {
         let rows = SettingsSidebarPanes.rows
         #expect(rows.filter { $0.page == nil } == [.heading("Modules"), .heading("Manage"), .gap])
-        #expect(rows[7] == .heading("Modules"))
-        #expect(rows[11] == .heading("Manage"))
+        #expect(rows[8] == .heading("Modules"))
+        #expect(rows[12] == .heading("Manage"))
         #expect(rows.compactMap(\.page) == SettingsSidebarPanes.all)
     }
 

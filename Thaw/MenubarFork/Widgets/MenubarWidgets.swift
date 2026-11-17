@@ -85,6 +85,11 @@ final class MenubarWidgets {
         return widget
     }
 
+    /// The widget a feature was given, if it ever claimed one.
+    func widgetNumber(for feature: String) -> Int? {
+        (defaults.dictionary(forKey: Self.assignmentsKey) as? [String: Int])?[feature]
+    }
+
     /// Quits the widget's helper. The feature keeps its number for next time.
     func release(_ widget: Int) {
         handlers[widget] = nil

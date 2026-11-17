@@ -188,8 +188,31 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
      - **Motion:** its pick was about popups, which were skipped. Left out unless Marcus wants it.
      - **Cycling themes live.**
    - **Checked live (2026-11-17):** Marcus tried themes and said they look good.
-4. **Widgets:** mic and camera lights, coding agent status, Claude Usage and Planner, overflow.
-5. **The app:** our tabs in Settings, first-run setup (permissions, AeroSpace check, theme), one-step uninstaller, diagnostics pane.
+4. **Widgets: built (2026-11-17), scope changed the same day.**
+   - **Mic and camera lights** (`Thaw/MenubarFork/Lights/`):
+     - An orange dot while any microphone is in use and a green one for a camera, read from the devices' "running somewhere" flags through CoreAudio and CoreMediaIO property listeners (no polling).
+     - The widget hides itself when neither is in use (`hidden` in the widget snapshot). Clicking it offers the Microphone and Camera privacy settings.
+     - Switch: Settings → Extras → Widgets (`menubarLightsEnabled`).
+   - **Overflow:** Thaw already folds whole items that don't fit (hidden section, second bar, make room). So "overflow" here folds the desktops strip's app icons away, leaving the numbers, when the full strip wouldn't fit beside the other shown items. It measures the full width, so it can't oscillate.
+   - **Dropped:** Claude Usage and Planner built in. Their own items already work in the real bar with their panels, so building them in would duplicate them, and reading their data would bring back the 7-day signing refresh or a cross-app prompt.
+   - **Deferred:** coding agent status (Claude Code hooks, Codex notify). Marcus asked to be reminded after Phase 5.
+   - **Fixed (2026-11-17):** the desktops helper ran a core at 95%, because redrawing on every appearance report made the button report again. It now redraws only on a real light/dark switch, and skips redraws when tiles and colours are unchanged. Measured at 0.2% of a core, and Menubar at about 1.4%, mostly Thaw's own tracking.
+5. **The app: built (2026-11-17).** Code: `Thaw/MenubarFork/Settings/`.
+   - **Settings → Extras**, a page of our own:
+     - holds Desktops, Widgets, Hidden items (make room), Setup, Diagnostics and Uninstall; themes stay in Appearance;
+     - registered with one case in `SettingsNavigationIdentifier`, one entry in `SettingsSidebarPaneList` and a line-neutral case in `SettingsView`;
+     - General is back to Thaw's own file;
+     - two of Thaw's sidebar tests (`UXRefreshNavigationTests`) were updated for the new page.
+   - **Welcome:** shown once after Thaw's onboarding (`menubarSetupVersion`). It covers desktop shortcuts, the lights and a theme, and can be reopened from Extras.
+   - **Diagnostics:** each widget's helper (running, hidden, last update), desktops and their shortcuts, theme, make room, mic and camera, and crash reports from the last 7 days. Copy Diagnostics puts it all on the clipboard.
+   - **Uninstaller:** shows the list first, then:
+     - quits the helpers and removes Open at Login;
+     - turns off only the ⌃⌥⌘ desktop shortcuts Menubar set up;
+     - empties its preference domains, resets its Privacy & Security permissions (`tccutil reset All`);
+     - moves the app, Application Support, caches and preference files to the Trash. `~/Library/Logs/Thaw` is kept if Thaw itself is installed.
+     - Only the plan is tested (`MenubarExtrasTests`); it has never been run.
+   - **Test runs:** the fork no longer starts inside the test host (`TestHosting`). It used to launch widget helpers into the real menu bar during tests.
+   - **Thaw's full suite on this Mac (2026-11-17):** 3,561 passed. `SwapBarManagerTests/displayChangeRepositions` fails on unmodified Thaw beta 6 here too; it measures the live screen.
 
 ## Before Phase 2: AeroSpace (you set it up)
 

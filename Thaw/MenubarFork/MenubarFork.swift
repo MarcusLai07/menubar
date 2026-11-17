@@ -17,9 +17,13 @@ enum MenubarFork {
     static let widgets = MenubarWidgets()
     static let makeRoom = MakeRoom()
     static let desktops = DesktopsStrip()
+    static let lights = PrivacyLights()
 
     /// Called from AppDelegate after the app launches.
     static func start(appState: AppState) {
+        // Tests run inside the app; widgets started there would appear in the
+        // real menu bar and move what the tests measure.
+        guard !TestHosting.isActive(environment: ProcessInfo.processInfo.environment) else { return }
         widgets.placeNewWidget = { [weak appState] identifier in
             guard let appState else { return }
             // Known before it appears, so it isn't filed as a new arrival.
@@ -41,8 +45,40 @@ enum MenubarFork {
         }
         widgets.start()
         makeRoom.start(appState: appState)
+        desktops.fitsMenuBar = { [weak appState] fullWidth in
+            guard let appState else { return true }
+            return stripFits(fullWidth, appState: appState)
+        }
         desktops.start(widgets: widgets)
+        lights.start(widgets: widgets)
         MenubarWidgetDemo.startIfRequested(widgets: widgets)
+        // After Thaw's own onboarding and the widgets have started.
+        Task { @MainActor [weak appState] in
+            try? await Task.sleep(for: .seconds(4))
+            if let appState {
+                MenubarSetup.showIfNeeded(appState: appState)
+            }
+        }
+    }
+}
+
+extension MenubarFork {
+    /// Whether the desktops strip at fullWidth fits the active menu bar
+    /// beside every other shown item.
+    static func stripFits(_ fullWidth: CGFloat, appState: AppState) -> Bool {
+        guard let screen = NSScreen.screenWithActiveMenuBar ?? NSScreen.main else { return true }
+        let itemManager = appState.itemManager
+        let capacity = MenuBarCapacitySnapshot.capture(
+            on: screen,
+            items: itemManager.managedItems,
+            overflowControlBounds: appState.menuBarManager.sectionController.nativeOverflowControlBounds(on: screen.displayID)
+        )
+        guard let available = capacity.availableWidth(applicationMenus: .visible) else { return true }
+        let stripBundle = MenubarWidgetChannel.bundleIdentifier(widget: widgets.widgetNumber(for: DesktopsStrip.feature) ?? 0)
+        let others = itemManager.itemCache[.visible]
+            .filter { "\($0.tag.namespace)" != stripBundle && $0.tag != .controlCenter }
+            .reduce(0) { $0 + $1.bounds.width }
+        return DesktopsStripModel.fitsFull(fullWidth: fullWidth, availableWidth: available, otherItemsWidth: others)
     }
 }
 

@@ -71,9 +71,13 @@ nonisolated struct MenubarWidgetSnapshot: Codable, Equatable {
     var segments: [MenubarWidgetSegment]?
     /// The theme's tile colours; nil draws tiles in the menu bar's own colours.
     var colors: MenubarWidgetColors?
+    /// Takes the item out of the menu bar until a snapshot without it, for a
+    /// widget with nothing to show right now.
+    var isHidden: Bool?
 
     enum CodingKeys: String, CodingKey {
         case title, symbol, toolTip, menu, segments, colors
+        case isHidden = "hidden"
         case hasImage = "image"
         case isTemplate = "template"
     }

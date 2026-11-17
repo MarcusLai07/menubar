@@ -1,0 +1,111 @@
+//
+//  MenubarDiagnostics.swift
+//  Project: Thaw
+//
+//  Copyright (Thaw) © 2026 Toni Förster
+//  Licensed under the GNU GPLv3
+
+import AppKit
+
+/// A snapshot of how the Menubar fork's parts are doing, to read in
+/// Settings or copy into a bug report.
+nonisolated struct MenubarDiagnostics: Equatable {
+    struct Widget: Equatable {
+        var feature: String
+        var number: Int
+        var isRunning: Bool
+        var isHidden: Bool
+        /// When the app last wrote what the widget shows.
+        var lastUpdate: Date?
+    }
+
+    struct CrashReport: Equatable {
+        var name: String
+        var date: Date
+    }
+
+    var version: String
+    var widgets: [Widget]
+    var desktops: Int
+    var desktopsWithShortcuts: Int
+    var theme: String?
+    var makeRoom: Bool
+    var micInUse: Bool
+    var cameraInUse: Bool
+    var crashes: [CrashReport]
+
+    /// Crash reports are kept this long in the list.
+    static let crashWindow: TimeInterval = 7 * 24 * 3600
+
+    /// Everything as plain text, for the clipboard.
+    func text(now: Date = Date()) -> String {
+        var lines = ["Menubar \(version)", ""]
+        lines.append("Widgets:")
+        if widgets.isEmpty {
+            lines.append("  none claimed")
+        }
+        for widget in widgets {
+            let state = widget.isRunning ? (widget.isHidden ? "running, hidden" : "running") : "not running"
+            let updated = widget.lastUpdate.map { " · updated \(Int(now.timeIntervalSince($0)))s ago" } ?? ""
+            lines.append("  \(widget.feature) (widget \(widget.number)): \(state)\(updated)")
+        }
+        lines.append("")
+        lines.append("Desktops: \(desktops), with switch shortcuts: \(desktopsWithShortcuts)")
+        lines.append("Theme: \(theme ?? "none")")
+        lines.append("Make room: \(makeRoom ? "on" : "off")")
+        lines.append("Microphone in use: \(micInUse ? "yes" : "no") · Camera in use: \(cameraInUse ? "yes" : "no")")
+        lines.append("")
+        lines.append("Crash reports in the last 7 days: \(crashes.count)")
+        lines += crashes.map { "  \($0.name)" }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Crash reports from Menubar or its helpers, newest first.
+    static func crashReports(in names: [(name: String, date: Date)], now: Date = Date()) -> [CrashReport] {
+        names
+            .filter { ($0.name.hasPrefix("Menubar") || $0.name.hasPrefix("ThawExtraHelper")) && now.timeIntervalSince($0.date) < crashWindow }
+            .sorted { $0.date > $1.date }
+            .map { CrashReport(name: $0.name, date: $0.date) }
+    }
+}
+
+/// Gathers the diagnostics from the running app.
+@MainActor
+enum MenubarDiagnosticsReader {
+    static let crashFolder = URL.homeDirectory.appending(path: "Library/Logs/DiagnosticReports")
+
+    static func read() -> MenubarDiagnostics {
+        let info = Bundle.main.infoDictionary
+        let version = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["GitCommitSHA"] as? String ?? "?"))"
+        let assignments = (UserDefaults.standard.dictionary(forKey: "MenubarWidgetAssignments") as? [String: Int]) ?? [:]
+        let widgets = assignments.sorted { $0.value < $1.value }.map { feature, number in
+            let bundle = MenubarWidgetChannel.bundleIdentifier(widget: number)
+            let file = MenubarWidgetChannel.snapshotFile(widget: number)
+            let snapshot = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(MenubarWidgetSnapshot.self, from: $0) }
+            return MenubarDiagnostics.Widget(
+                feature: feature,
+                number: number,
+                isRunning: NSRunningApplication.runningApplications(withBundleIdentifier: bundle).contains { !$0.isTerminated },
+                isHidden: snapshot?.isHidden == true,
+                lastUpdate: (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            )
+        }
+        let desktops = MenubarFork.desktops
+        let files = (try? FileManager.default.contentsOfDirectory(at: crashFolder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        let names = files.compactMap { url -> (name: String, date: Date)? in
+            guard let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
+            return (url.lastPathComponent, date)
+        }
+        return MenubarDiagnostics(
+            version: version,
+            widgets: widgets,
+            desktops: desktops.desktopNumbers.count,
+            desktopsWithShortcuts: desktops.desktopNumbers.filter { desktops.enabledShortcuts.contains($0) }.count,
+            theme: UserDefaults.standard.string(forKey: MenubarThemes.currentThemeKey),
+            makeRoom: UserDefaults.standard.bool(forKey: MakeRoom.enabledKey),
+            micInUse: DeviceUse.isMicrophoneInUse(),
+            cameraInUse: DeviceUse.isCameraInUse(),
+            crashes: MenubarDiagnostics.crashReports(in: names)
+        )
+    }
+}

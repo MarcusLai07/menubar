@@ -5,6 +5,7 @@
 //  Copyright (Thaw) © 2026 Toni Förster
 //  Licensed under the GNU GPLv3
 
+import CoreGraphics
 import Foundation
 
 /// What the desktops strip shows for the current desktops, kept apart from
@@ -35,6 +36,40 @@ nonisolated enum DesktopsStripModel {
             ))
         }
         return segments
+    }
+
+    /// The tiles without app icons, for a crowded menu bar.
+    static func compact(_ segments: [MenubarWidgetSegment]) -> [MenubarWidgetSegment] {
+        segments.map { segment in
+            var segment = segment
+            // A full-screen tile has no number, so it keeps its one icon.
+            if segment.title != nil {
+                segment.icons = nil
+            }
+            return segment
+        }
+    }
+
+    /// About how wide the helper draws segments, by the same measures
+    /// (MenubarWidgetSegmentLayout); titles are counted at 7 pt a character.
+    static func estimatedWidth(of segments: [MenubarWidgetSegment]) -> CGFloat {
+        let padding: CGFloat = 5, gap: CGFloat = 3, icon: CGFloat = 14, iconGap: CGFloat = 2, divider: CGFloat = 7
+        let tiles = segments.map { segment -> CGFloat in
+            if segment.isDivider == true {
+                return divider
+            }
+            let title = CGFloat(segment.title?.count ?? 0) * 7
+            let icons = CGFloat(segment.icons?.count ?? 0) * (icon + iconGap)
+            return padding * 2 + title + icons
+        }
+        return tiles.reduce(0, +) + gap * CGFloat(max(segments.count - 1, 0))
+    }
+
+    /// Whether the full strip would fit the room the other items leave.
+    /// Measured against the full width rather than the strip's current one,
+    /// so folding the icons away doesn't make it look roomy and unfold again.
+    static func fitsFull(fullWidth: CGFloat, availableWidth: CGFloat, otherItemsWidth: CGFloat) -> Bool {
+        otherItemsWidth + fullWidth <= availableWidth
     }
 
     static func tileID(for desktop: MacDesktop) -> String {

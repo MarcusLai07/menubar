@@ -42,9 +42,12 @@ struct MenubarWidgetSnapshot: Codable, Equatable {
     var segments: [MenubarWidgetSegment]?
     /// The theme's tile colours; nil draws tiles in the menu bar's own colours.
     var colors: MenubarWidgetColors?
+    /// Takes the item out of the menu bar while the widget has nothing to show.
+    var isHidden: Bool?
 
     enum CodingKeys: String, CodingKey {
         case title, symbol, toolTip, menu, segments, colors
+        case isHidden = "hidden"
         case hasImage = "image"
         case isTemplate = "template"
     }
@@ -115,6 +118,9 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     /// Where the tiles sit, while the widget draws tiles.
     private var segmentLayout: MenubarWidgetSegmentLayout?
     private var appearanceObservation: NSKeyValueObservation?
+    /// The appearance the tiles were last drawn for, so they're redrawn only
+    /// when the menu bar really turns light or dark.
+    private var drawnDark: Bool?
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ThawExtraHelper", category: "widget")
 
     /// Starts the widget when this bundle is one. Returns false for every
@@ -145,8 +151,9 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
         statusItem.button?.action = #selector(clicked(_:))
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         exitWithParent()
-        observe()
+        // Read first, so a widget that starts hidden never flashes in.
         reload()
+        observe()
     }
 
     private func observe() {
@@ -166,26 +173,35 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
         applyVisibility()
     }
 
-    /// The app can hide its own bundles, as it does the stand-ins.
+    /// Hidden while the app's hide list names this bundle, as for the
+    /// stand-ins, or while the widget itself has nothing to show.
     @objc private func applyVisibility() {
         let isHidden = ExtraVisibilityChannel.hiddenBundles(parent: parentBundleIdentifier).contains(bundleIdentifier)
+            || snapshot?.isHidden == true
         guard statusItem.isVisible == isHidden else { return }
         statusItem.isVisible = !isHidden
     }
 
     @objc private func reload() {
+        let previous = snapshot
         snapshot = MenubarWidgetChannel.read(parent: parentBundleIdentifier, widget: widget)
+        applyVisibility()
+        // A new menu alone (a window title changed) leaves the tiles as drawn.
+        if let snapshot, let previous, segmentLayout != nil,
+           snapshot.segments == previous.segments, snapshot.colors == previous.colors, isDark == drawnDark
+        {
+            return
+        }
         guard let button = statusItem.button else { return }
         button.toolTip = snapshot?.toolTip ?? snapshot?.title
         button.setAccessibilityLabel(snapshot?.toolTip ?? snapshot?.title ?? "Menubar")
         if let segments = snapshot?.segments, !segments.isEmpty {
             // Tiles open the menu by hand on a right-click, so it stays detached.
-            let layout = MenubarWidgetSegmentRenderer.layout(segments)
-            segmentLayout = layout
+            segmentLayout = MenubarWidgetSegmentRenderer.layout(segments)
             button.title = ""
-            button.image = MenubarWidgetSegmentRenderer.image(segments, layout: layout, colors: snapshot?.colors)
             button.imagePosition = .imageOnly
             statusItem.menu = nil
+            drawSegments()
             observeAppearance(of: button)
             return
         }
@@ -274,11 +290,29 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
 
     /// The tiles are drawn in the menu bar's colours; they're redrawn when it
     /// switches between light and dark.
+    ///
+    /// Setting the button's image makes it report its appearance again, so
+    /// redrawing on every report never stops (it ran a core flat out). Only a
+    /// real switch between light and dark redraws, from the tiles already read.
     private func observeAppearance(of button: NSStatusBarButton) {
         guard appearanceObservation == nil else { return }
         appearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
-            Task { @MainActor in self?.reload() }
+            Task { @MainActor in
+                guard let self, self.segmentLayout != nil, self.isDark != self.drawnDark else { return }
+                self.drawSegments()
+            }
         }
+    }
+
+    private var isDark: Bool {
+        statusItem.button?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    /// Draws the tiles from the snapshot already read.
+    private func drawSegments() {
+        guard let segments = snapshot?.segments, let layout = segmentLayout, let button = statusItem.button else { return }
+        drawnDark = isDark
+        button.image = MenubarWidgetSegmentRenderer.image(segments, layout: layout, colors: snapshot?.colors)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

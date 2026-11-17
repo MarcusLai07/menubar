@@ -27,6 +27,9 @@ final class DesktopsStrip {
     private(set) var desktopNumbers: [Int] = []
 
     @ObservationIgnored private weak var widgets: MenubarWidgets?
+    /// Whether the strip at this width fits the active menu bar beside the
+    /// other items. Supplied by the app, which can measure the bar; nil assumes it fits.
+    @ObservationIgnored var fitsMenuBar: ((CGFloat) -> Bool)?
     @ObservationIgnored private var widget: Int?
     @ObservationIgnored private var desktops: [MacDesktop] = []
     @ObservationIgnored private var refreshLoop: Task<Void, Never>?
@@ -134,10 +137,13 @@ final class DesktopsStrip {
         enabledShortcuts = Set(MacDesktops.shortcuts().keys)
         setUpNewDesktopsIfAllowed()
         guard let widget, let widgets else { return }
+        // On a crowded bar the app icons fold away, leaving the desktop numbers.
+        let full = DesktopsStripModel.segments(for: desktops)
+        let fits = fitsMenuBar?(DesktopsStripModel.estimatedWidth(of: full)) ?? true
         widgets.update(widget, snapshot: MenubarWidgetSnapshot(
             toolTip: String(localized: "Desktops"),
             menu: DesktopsStripModel.menu(for: desktops, missingShortcuts: isMissingShortcuts),
-            segments: DesktopsStripModel.segments(for: desktops),
+            segments: fits ? full : DesktopsStripModel.compact(full),
             colors: MenubarThemes.widgetColors
         ))
     }

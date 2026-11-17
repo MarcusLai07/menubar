@@ -132,6 +132,20 @@ struct DesktopsStripModelTests {
         #expect(Set(MacDesktops.shortcuts(domain: domain).keys) == [1, 2])
     }
 
+    @Test("A crowded bar folds the icons away, except a full-screen tile's")
+    func compact() {
+        let compact = DesktopsStripModel.compact(DesktopsStripModel.segments(for: sample()))
+        #expect(compact.first?.icons == nil)
+        #expect(compact.first { $0.id == "fullscreen:7" }?.icons == ["com.video"])
+        #expect(DesktopsStripModel.estimatedWidth(of: compact) < DesktopsStripModel.estimatedWidth(of: DesktopsStripModel.segments(for: sample())))
+    }
+
+    @Test("The strip fits when the other items leave room for its full width")
+    func fits() {
+        #expect(DesktopsStripModel.fitsFull(fullWidth: 100, availableWidth: 500, otherItemsWidth: 400))
+        #expect(!DesktopsStripModel.fitsFull(fullWidth: 100, availableWidth: 500, otherItemsWidth: 401))
+    }
+
     @Test("A tile click comes back with its id and the icon under it")
     func segmentEvent() {
         #expect(MenubarWidgetEvent.parse(["widget": 1, "kind": "segment", "id": "2", "icon": 1])?.event == .segment(id: "2", icon: 1))
