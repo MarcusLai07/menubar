@@ -247,12 +247,31 @@ final class VisualizerAudioTap {
     }
 }
 
+/// What every visualizer draws from, for one frame.
+struct VisualizerFrame {
+    /// 0…1, low to high.
+    var bands: [Float]
+    /// Each band's recent peak, falling slowly.
+    var peaks: [Float]
+    /// About 21 ms of the signal, -1…1 at a steady size.
+    var wave: [Float]
+    /// Overall loudness, 0…1.
+    var level: Float
+    /// Below about 160 Hz, 0…1.
+    var bass: Float
+    /// 1 on a kick, falling to 0.
+    var beat: Float
+}
+
 /// One FFT per frame over the newest 2048 samples, folded into 48 bands
 /// spaced evenly in octaves from 35 Hz to 16 kHz, each smoothed (quick to
-/// rise, slow to fall) to 0…1. Every buffer is allocated once.
+/// rise, slow to fall) to 0…1, plus the waveform, loudness and beat. Every
+/// buffer is allocated once. Every visualizer in the helper shares one, so
+/// it runs at most once per display frame however many draw.
 @MainActor
 final class VisualizerAnalyzer {
     static let bandCount = 48
+    static let waveCount = 256
 
     private let size = 2048
     private let log2Size: vDSP_Length = 11
@@ -267,10 +286,23 @@ final class VisualizerAnalyzer {
     private var tilt = [Float](repeating: 0, count: bandCount)
     private var configuredRate = 0.0
     private var lastUpdate: CFTimeInterval = 0
+    private var bassEnd = 8
+    private var bassAverage: Float = 0
+    private var lastBeat: CFTimeInterval = 0
+    private var waveGain: Float = 1
 
     private(set) var bands = [Float](repeating: 0, count: bandCount)
+    private(set) var peaks = [Float](repeating: 0, count: bandCount)
+    private(set) var wave = [Float](repeating: 0, count: waveCount)
+    private(set) var level: Float = 0
+    private(set) var bass: Float = 0
+    private(set) var beat: Float = 0
     private(set) var loudestBand: Float = 0
     private(set) var silentFor: Double = 0
+
+    var frame: VisualizerFrame {
+        VisualizerFrame(bands: bands, peaks: peaks, wave: wave, level: level, bass: bass, beat: beat)
+    }
 
     private static func buffer(_ count: Int) -> UnsafeMutablePointer<Float> {
         let pointer = UnsafeMutablePointer<Float>.allocate(capacity: count)
@@ -293,6 +325,7 @@ final class VisualizerAnalyzer {
         let binHz = sampleRate / Double(size)
         let low = 35.0
         let high = min(16000, sampleRate * 0.45)
+        bassEnd = 1
         for band in 0 ..< Self.bandCount {
             let f0 = low * pow(high / low, Double(band) / Double(Self.bandCount))
             let f1 = low * pow(high / low, Double(band + 1) / Double(Self.bandCount))
@@ -300,10 +333,14 @@ final class VisualizerAnalyzer {
             binHigh[band] = Float(f1 / binHz)
             // Music has far less energy up high; lift it ~3 dB an octave so the right side moves too.
             tilt[band] = Float(3 * log2(max(sqrt(f0 * f1), 60) / 100))
+            if f1 <= 160 {
+                bassEnd = band + 1
+            }
         }
     }
 
     func update(now: CFTimeInterval, ring: VisualizerSampleRing, sampleRate: Double) {
+        guard now - lastUpdate > 0.004 else { return } // another visualizer did this frame already
         let dt = Float(lastUpdate == 0 ? 1.0 / 30 : min(0.2, now - lastUpdate))
         lastUpdate = now
         if sampleRate != configuredRate {
@@ -314,9 +351,42 @@ final class VisualizerAnalyzer {
         var rms: Float = 0
         vDSP_rmsqv(samples.advanced(by: size - 1024), 1, &rms, 1024)
         silentFor = rms < 0.0004 ? silentFor + Double(dt) : 0
+        level += (min(1, rms * 5) - level) * min(1, dt * 12)
 
+        updateWave(dt: dt) // before spectrum(), which windows the samples in place
         spectrum()
         fold(dt: dt)
+        updateBeat(dt: dt, now: now)
+    }
+
+    /// ~21 ms of signal, started at a rising zero crossing so the line holds
+    /// still, each point the average of four samples so hiss doesn't spike.
+    private func updateWave(dt: Float) {
+        var peak: Float = 0
+        vDSP_maxmgv(samples.advanced(by: size - 1024), 1, &peak, 1024)
+        let target: Float = peak > 0.01 ? min(6, 0.85 / peak) : waveGain
+        waveGain += (target - waveGain) * min(1, dt * 2)
+        var start = 0
+        for index in 0 ..< 1000 where samples[index] <= 0 && samples[index + 1] > 0 {
+            start = index
+            break
+        }
+        for index in 0 ..< Self.waveCount {
+            let base = start + index * 4 // at most 999 + 1020 + 3, inside the window
+            let sample = (samples[base] + samples[base + 1] + samples[base + 2] + samples[base + 3]) * 0.25 * waveGain
+            wave[index] += (sample - wave[index]) * 0.5
+        }
+    }
+
+    private func updateBeat(dt: Float, now: CFTimeInterval) {
+        bass = bands[0 ..< bassEnd].reduce(0, +) / Float(bassEnd)
+        bassAverage += (bass - bassAverage) * min(1, dt * 1.5)
+        if bass > 0.2, bass > bassAverage * 1.3, now - lastBeat > 0.22 {
+            beat = 1
+            lastBeat = now
+        } else {
+            beat = max(0, beat - dt * 4)
+        }
     }
 
     /// Power in decibels for each FFT bin.
@@ -367,6 +437,7 @@ final class VisualizerAnalyzer {
             let current = bands[band]
             let next = current + (value - current) * (value > current ? attack : release)
             bands[band] = next
+            peaks[band] = max(next, peaks[band] - dt * 0.35)
             loudest = max(loudest, next)
         }
         loudestBand = loudest

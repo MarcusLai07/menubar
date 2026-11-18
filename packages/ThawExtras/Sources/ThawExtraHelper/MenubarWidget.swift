@@ -123,6 +123,8 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     private var drawnDark: Bool?
     /// Draws the visualizer widget's live bars itself; nil for every other widget.
     private var visualizer: VisualizerItem?
+    /// The visualizer's desktop widgets, sharing the bars' audio.
+    private var visualizerDesk: VisualizerDesk?
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ThawExtraHelper", category: "widget")
 
     /// Starts the widget when this bundle is one. Returns false for every
@@ -153,7 +155,9 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
         statusItem.button?.action = #selector(clicked(_:))
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         if widget == "visualizer" {
-            visualizer = VisualizerItem(statusItem: statusItem)
+            let engine = VisualizerEngine()
+            visualizer = VisualizerItem(statusItem: statusItem, engine: engine)
+            visualizerDesk = VisualizerDesk(engine: engine)
         }
         exitWithParent()
         // Read first, so a widget that starts hidden never flashes in.
@@ -204,6 +208,7 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
         if let visualizer {
             // The bars are layers of the button's own; no title or picture.
             visualizer.apply(snapshot?.visualizer, colors: snapshot?.colors)
+            visualizerDesk?.apply(snapshot?.visualizer, colors: snapshot?.colors)
             attachMenu()
             return
         }

@@ -1,0 +1,240 @@
+//
+//  VisualizerDesk.swift
+//  Project: Thaw
+//
+//  Copyright (Thaw) © 2026 Toni Förster
+//  Licensed under the GNU GPLv3
+
+import AppKit
+import QuartzCore
+
+/// The visualizer's desktop widgets.
+enum DeskWidgetKind: String, CaseIterable {
+    case bars
+    case ring
+    case wave
+
+    var size: CGSize {
+        switch self {
+        case .bars: CGSize(width: 520, height: 220)
+        case .ring: CGSize(width: 320, height: 320)
+        case .wave: CGSize(width: 480, height: 170)
+        }
+    }
+
+    /// Where it first appears: bars bottom right, ring right of centre, wave bottom left.
+    func defaultFrame(in area: CGRect) -> CGRect {
+        let origin = switch self {
+        case .bars: CGPoint(x: area.maxX - size.width - 60, y: area.minY + 60)
+        case .ring: CGPoint(x: area.maxX - size.width - 80, y: area.midY - size.height / 2 + 40)
+        case .wave: CGPoint(x: area.minX + 60, y: area.minY + 60)
+        }
+        return CGRect(origin: origin, size: size)
+    }
+
+    /// A saved place, kept only while some display still shows part of it.
+    static func place(saved: String?, screens: [CGRect]) -> CGRect? {
+        guard let saved else { return nil }
+        let frame = NSRectFromString(saved)
+        guard frame.width > 0, screens.contains(where: { $0.intersects(frame) }) else { return nil }
+        return frame
+    }
+
+    @MainActor
+    func makeWidget() -> DeskWidget {
+        switch self {
+        case .bars: DeskBars(size: size)
+        case .ring: DeskRing(size: size)
+        case .wave: DeskWave(size: size)
+        }
+    }
+}
+
+/// Shows the desktop widgets the snapshot asks for, in its colours, and
+/// lets them be dragged while it says so.
+@MainActor
+final class VisualizerDesk {
+    private let engine: VisualizerEngine
+    private var windows: [DeskWidgetKind: DeskWindow] = [:]
+    private var palette = DeskPalette(hue: 0.75)
+    private var isMoving = false
+
+    init(engine: VisualizerEngine) {
+        self.engine = engine
+    }
+
+    func apply(_ options: MenubarVisualizerOptions?, colors: MenubarWidgetColors?) {
+        let wanted = Set((options?.desktop ?? []).compactMap(DeskWidgetKind.init(rawValue:)))
+        // The accent is the theme's, for a dark desktop, or the system's.
+        let accent = colors.flatMap { $0.resolve($0.accent, isDark: true) } ?? NSColor.controlAccentColor
+        let newPalette = DeskPalette(named: options?.desktopColours, accent: accent)
+        let paletteChanged = newPalette != palette
+        palette = newPalette
+        isMoving = options?.moving == true
+
+        for kind in DeskWidgetKind.allCases {
+            if wanted.contains(kind), windows[kind] == nil {
+                windows[kind] = DeskWindow(kind: kind, palette: palette, engine: engine)
+            } else if !wanted.contains(kind), let window = windows.removeValue(forKey: kind) {
+                window.close()
+            }
+        }
+        for window in windows.values {
+            if paletteChanged {
+                window.setPalette(palette)
+            }
+            window.setMoving(isMoving)
+        }
+    }
+}
+
+/// One desktop widget in its own window: above the wallpaper, below the
+/// desktop icons and every app, on every Space, never in ⌘-Tab or Mission
+/// Control. It draws on its display's refresh and pauses while covered.
+///
+/// A non-activating panel, so dragging it while moving doesn't bring the
+/// helper forward and take the menu bar's app menus with it.
+@MainActor
+final class DeskWindow: NSObject, NSWindowDelegate {
+    private static let frameRate: Float = 60
+    private static let idleFrameRate: Float = 10
+
+    let kind: DeskWidgetKind
+    private let panel: NSPanel
+    private let widget: DeskWidget
+    private weak var engine: VisualizerEngine?
+    private var link: CADisplayLink?
+    private var isVisible = true
+    private var idle = false
+    private var drewQuietFrame = false
+    private var occlusionObserver: (any NSObjectProtocol)?
+
+    private var frameKey: String {
+        "deskFrame.\(kind.rawValue)"
+    }
+
+    init(kind: DeskWidgetKind, palette: DeskPalette, engine: VisualizerEngine) {
+        self.kind = kind
+        self.engine = engine
+        widget = kind.makeWidget()
+        widget.setPalette(palette)
+        let screens = NSScreen.screens.map(\.frame)
+        let area = NSScreen.screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let frame = DeskWidgetKind.place(saved: UserDefaults.standard.string(forKey: "deskFrame.\(kind.rawValue)"), screens: screens)
+            ?? kind.defaultFrame(in: area)
+        panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        super.init()
+
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 2)
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.animationBehavior = .none
+        let host = DeskHostView(widget: widget)
+        panel.contentView = host
+        panel.delegate = self
+        panel.orderFrontRegardless()
+
+        occlusionObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.occlusionChanged() }
+        }
+        let link = host.displayLink(target: self, selector: #selector(tick(_:)))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+        applyRate()
+        engine.setVisible(true, for: self)
+    }
+
+    func close() {
+        link?.invalidate()
+        link = nil
+        if let occlusionObserver {
+            NotificationCenter.default.removeObserver(occlusionObserver)
+        }
+        engine?.setVisible(false, for: self)
+        panel.delegate = nil
+        panel.orderOut(nil)
+        panel.contentView = nil
+        panel.close()
+    }
+
+    func setPalette(_ palette: DeskPalette) {
+        widget.setPalette(palette) // outside a frame's transaction, so the colours ease over
+    }
+
+    /// While moving, the widget takes the mouse, shows its edges faintly and
+    /// drags from anywhere; otherwise clicks go through to the desktop.
+    func setMoving(_ moving: Bool) {
+        guard panel.ignoresMouseEvents == moving else { return }
+        panel.ignoresMouseEvents = !moving
+        panel.isMovableByWindowBackground = moving
+        panel.backgroundColor = moving ? NSColor.white.withAlphaComponent(0.10) : .clear
+    }
+
+    private func applyRate() {
+        let rate = idle ? Self.idleFrameRate : Self.frameRate
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: idle ? 5 : 30, maximum: rate, preferred: rate)
+    }
+
+    private func occlusionChanged() {
+        let visible = panel.occlusionState.contains(.visible)
+        guard visible != isVisible else { return }
+        isVisible = visible
+        link?.isPaused = !visible
+        engine?.setVisible(visible, for: self)
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        guard let engine else { return }
+        engine.prepare(now: link.timestamp)
+        if engine.isIdle != idle {
+            idle = engine.isIdle
+            applyRate()
+        }
+        // Silent and every bar has fallen: keep the last frame instead of drawing it again.
+        if engine.isQuiet {
+            if drewQuietFrame { return }
+            drewQuietFrame = true
+        } else {
+            drewQuietFrame = false
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        widget.update(engine.analyzer.frame)
+        CATransaction.commit()
+    }
+
+    func windowDidMove(_: Notification) {
+        UserDefaults.standard.set(NSStringFromRect(panel.frame), forKey: frameKey)
+    }
+}
+
+/// Hosts a desktop widget's layers and keeps them at the window's Retina scale.
+final class DeskHostView: NSView {
+    private let widget: DeskWidget
+
+    init(widget: DeskWidget) {
+        self.widget = widget
+        super.init(frame: CGRect(origin: .zero, size: widget.size))
+        wantsLayer = true
+        layer?.addSublayer(widget.root)
+        widget.root.setContentsScaleRecursively(NSScreen.screens.first?.backingScaleFactor ?? 2)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        nil
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        widget.root.setContentsScaleRecursively(window?.backingScaleFactor ?? 2)
+    }
+}

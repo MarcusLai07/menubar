@@ -19,6 +19,12 @@ struct MenubarVisualizerOptions: Codable, Equatable {
     /// "menubar" (the menu bar's own text colour) or "accent" (the theme's
     /// accent, or the system's without a theme).
     var colour: String?
+    /// The desktop widgets to show: "bars", "ring" and "wave".
+    var desktop: [String]?
+    /// Their colours: "violet", "ocean", "mint", "sunset" or "accent".
+    var desktopColours: String?
+    /// While true, the desktop widgets can be dragged.
+    var moving: Bool?
 }
 
 /// The bars' geometry, kept apart from the drawing so it can be tested.
@@ -65,37 +71,32 @@ enum VisualizerBars {
 /// A live spectrum of what the Mac is playing, drawn in the widget's own
 /// menu bar item.
 ///
-/// Everything happens in this helper: the audio tap, the FFT and the bars,
-/// which are plain Core Animation layers moved about 30 times a second. The
-/// window server draws them, so no picture is made per frame and nothing
-/// crosses between processes but the layer changes. The app only sends the
-/// settings, in the widget snapshot.
-///
-/// It stops drawing, and soon stops listening, while Thaw hides the item,
-/// while the displays sleep, and while nothing has played for a few seconds.
+/// The bars are plain Core Animation layers moved about 30 times a second;
+/// the window server draws them, so no picture is made per frame and nothing
+/// crosses between processes but the layer changes. The sound comes from
+/// the helper's shared engine. Drawing stops while Thaw hides the item and
+/// rests while nothing plays.
 @MainActor
 final class VisualizerItem: NSObject {
     private static let frameRate: Float = 30
     private static let idleFrameRate: Float = 10
 
     private let statusItem: NSStatusItem
+    private let engine: VisualizerEngine
     private let container = CALayer()
     private var bars: [CALayer] = []
-    private let tap = VisualizerAudioTap()
-    private let analyzer = VisualizerAnalyzer()
     private var options = MenubarVisualizerOptions()
     private var themeColors: MenubarWidgetColors?
     private var link: CADisplayLink?
     private var isShown = true
-    private var displaysAsleep = false
     private var idle = false
     private var drewQuietFrame = false
     private var drawnDark: Bool?
-    private var stopListeningTimer: Timer?
     private var appearanceObservation: NSKeyValueObservation?
 
-    init(statusItem: NSStatusItem) {
+    init(statusItem: NSStatusItem, engine: VisualizerEngine) {
         self.statusItem = statusItem
+        self.engine = engine
         super.init()
         if let button = statusItem.button {
             button.title = ""
@@ -107,25 +108,12 @@ final class VisualizerItem: NSObject {
                 Task { @MainActor in self?.recolourIfNeeded() }
             }
         }
-        let workspace = NSWorkspace.shared.notificationCenter
-        workspace.addObserver(self, selector: #selector(displaysSlept), name: NSWorkspace.screensDidSleepNotification, object: nil)
-        workspace.addObserver(self, selector: #selector(displaysWoke), name: NSWorkspace.screensDidWakeNotification, object: nil)
         rebuildBars()
         startDrawing()
     }
 
-    /// A line for the top of the menu: whether it hears anything.
     var statusLine: String {
-        if let failure = tap.failure {
-            return String(localized: "Can't listen: \(failure)")
-        }
-        if !tap.isRunning {
-            return String(localized: "Paused")
-        }
-        if analyzer.silentFor > 2 {
-            return String(localized: "No sound. Is something playing, and is System Audio Recording on for Visualizer?")
-        }
-        return String(localized: "Listening to this Mac's sound")
+        engine.statusLine
     }
 
     // MARK: Settings
@@ -147,11 +135,12 @@ final class VisualizerItem: NSObject {
         draw()
     }
 
-    /// Thaw shows or hides the item.
+    /// Thaw, or the app's snapshot, shows or hides the item.
     func setShown(_ shown: Bool) {
         guard shown != isShown else { return }
         isShown = shown
-        updateRunning()
+        link?.isPaused = !shown
+        engine.setVisible(shown, for: self)
     }
 
     // MARK: Drawing
@@ -201,7 +190,7 @@ final class VisualizerItem: NSObject {
         link.add(to: .main, forMode: .common)
         self.link = link
         applyFrameRate()
-        updateRunning()
+        engine.setVisible(true, for: self)
     }
 
     private func applyFrameRate() {
@@ -210,15 +199,13 @@ final class VisualizerItem: NSObject {
     }
 
     @objc private func tick(_ link: CADisplayLink) {
-        analyzer.update(now: link.timestamp, ring: tap.ring, sampleRate: tap.sampleRate)
-        let nowIdle = analyzer.silentFor > 3
-        if nowIdle != idle {
-            idle = nowIdle
+        engine.prepare(now: link.timestamp)
+        if engine.isIdle != idle {
+            idle = engine.isIdle
             applyFrameRate()
         }
         // Silent and every bar has fallen: keep the last frame instead of drawing it again.
-        let quiet = analyzer.silentFor > 4 && analyzer.loudestBand < 0.002
-        if quiet {
+        if engine.isQuiet {
             if drewQuietFrame { return }
             drewQuietFrame = true
         } else {
@@ -230,7 +217,7 @@ final class VisualizerItem: NSObject {
     private func draw() {
         guard let button = statusItem.button else { return }
         let bounds = button.bounds
-        let levels = VisualizerBars.levels(bands: analyzer.bands, count: bars.count)
+        let levels = VisualizerBars.levels(bands: engine.analyzer.bands, count: bars.count)
         let mirrored = options.style == "mirrored"
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -241,39 +228,5 @@ final class VisualizerItem: NSObject {
             bar.frame = VisualizerBars.frame(index: index, level: levels[index], height: bounds.height, mirrored: mirrored)
         }
         CATransaction.commit()
-    }
-
-    // MARK: Running
-
-    @objc private func displaysSlept() {
-        displaysAsleep = true
-        updateRunning()
-    }
-
-    @objc private func displaysWoke() {
-        displaysAsleep = false
-        updateRunning()
-    }
-
-    /// Draws and listens while the item can be seen. Listening stops a few
-    /// seconds after it can't, so a quick hide and show doesn't restart the tap.
-    private func updateRunning() {
-        let running = isShown && !displaysAsleep
-        link?.isPaused = !running
-        if running {
-            stopListeningTimer?.invalidate()
-            stopListeningTimer = nil
-            tap.start()
-        } else if tap.isRunning, stopListeningTimer == nil {
-            stopListeningTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.stopListeningTimer = nil
-                    if !(self.isShown && !self.displaysAsleep) {
-                        self.tap.stop()
-                    }
-                }
-            }
-        }
     }
 }

@@ -277,7 +277,13 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
    - **Resting:** 10 fps after 3 s of silence, then no drawing at all until sound returns. It stops drawing while Thaw hides the item or the displays sleep, and stops listening 3 s later.
    - **Permission:** macOS asks once to let Visualizer record system audio. `assemble-extra-helper.sh` gives this helper only an `NSAudioCaptureUsageDescription` and the `com.apple.security.device.audio-input` entitlement. Until it's allowed, the tap hears silence and the menu says so.
    - **Tests:** `VisualizerBarsTests` (helper) and `MenubarVisualizerModelTests` (app).
-   - **Not yet:** bars on the left side; a full-height mode.
+   - **Desktop widgets (0.4.0):** the prototype's Bars (with peak caps and a reflection), Ring and Waveform, on the desktop. The Visualizer helper draws them too (`VisualizerDesk.swift`, `VisualizerDeskWidgets.swift`), from the same tap and analyser as the menu bar bars (`VisualizerEngine`), which listens while any of them can be seen.
+     - Each widget is a non-activating panel just above the wallpaper, below the icons and every app, on every Space. Dragging one doesn't bring the helper forward. It pauses while covered (`occlusionState`) and runs at 60 fps, resting with the bars.
+     - Settings › Visualizer: "In the menu bar" (the old switch), and "On the desktop" with a box for each widget (`menubarVisualizerDesktop`), Desktop colours (Violet, Ocean, Mint, Sunset or the accent; `menubarVisualizerDesktopColours`) and Move desktop widgets (`menubarVisualizerMoving`). The item's menu has the same widget boxes and Move.
+     - With only desktop widgets on, the helper still runs and its menu bar item hides (`hidden` in the snapshot).
+     - Places are saved in the helper's own defaults (`com.marcuslai.Menubar.extra.visualizer`, `deskFrame.<widget>`) and kept while a display still shows them.
+     - `VisualizerDeskTests` renders each widget offscreen with `CARenderer` and checks it draws. Set `VISUALIZER_SHOTS=<folder>` to keep the pictures.
+   - **Not yet:** bars on the left side; resizing desktop widgets; other desktop widget kinds (the plan is for Menubar to hold desktop widgets in general later).
 
 ## Before Phase 2: AeroSpace (you set it up)
 

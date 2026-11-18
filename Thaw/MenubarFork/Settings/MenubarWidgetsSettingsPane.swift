@@ -56,29 +56,67 @@ struct MenubarWidgetsSettingsPane: View {
         }
     }
 
-    /// Live bars for what the Mac is playing. Right side only: the helper draws them in its own item.
+    /// Live bars for what the Mac is playing, in the menu bar (right side
+    /// only: the helper draws them in its own item) and on the desktop.
     private var visualizerSection: some View {
         ThawSection("Visualizer") {
-            Toggle("Show Visualizer", isOn: $visualizer.isEnabled)
+            Toggle("In the menu bar", isOn: $visualizer.isEnabled)
                 .annotation(
-                    "Live bars for whatever your Mac is playing, with the menu bar's items. They rest when nothing plays.",
+                    "Live bars for whatever your Mac is playing, with the menu bar's items. Everything rests when nothing plays.",
                     more: "macOS asks once to let Visualizer record system audio. The sound is only measured in memory: it's never recorded, played or sent anywhere."
                 )
             if visualizer.isEnabled {
-                Picker("Style", selection: $visualizer.style) {
-                    ForEach(MenubarVisualizerStyle.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.menu)
-                Picker("Size", selection: $visualizer.size) {
-                    ForEach(MenubarVisualizerSize.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.menu)
-                Picker("Colour", selection: $visualizer.colour) {
-                    ForEach(MenubarVisualizerColour.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.menu)
-                .annotation("The accent is your theme's, or the system's without one.")
+                visualizerMenuBarControls
             }
+            visualizerDesktopControls
+        }
+    }
+
+    @ViewBuilder
+    private var visualizerMenuBarControls: some View {
+        Picker("Style", selection: $visualizer.style) {
+            ForEach(MenubarVisualizerStyle.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.menu)
+        Picker("Size", selection: $visualizer.size) {
+            ForEach(MenubarVisualizerSize.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.menu)
+        Picker("Colour", selection: $visualizer.colour) {
+            ForEach(MenubarVisualizerColour.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.menu)
+        .annotation("The accent is your theme's, or the system's without one.")
+    }
+
+    /// The prototype's widgets, behind your windows and under the desktop icons.
+    @ViewBuilder
+    private var visualizerDesktopControls: some View {
+        LabeledContent("On the desktop") {
+            HStack(spacing: 12) {
+                ForEach(MenubarVisualizerDeskWidget.allCases) { widget in
+                    Toggle(widget.title, isOn: Binding(
+                        get: { visualizer.desktopWidgets.contains(widget) },
+                        set: { isOn in
+                            if isOn {
+                                visualizer.desktopWidgets.insert(widget)
+                            } else {
+                                visualizer.desktopWidgets.remove(widget)
+                            }
+                        }
+                    ))
+                    .toggleStyle(.checkbox)
+                }
+            }
+        }
+        .annotation("Bigger widgets that sit on your wallpaper, behind every window, on every desktop. They pause while covered.")
+        if !visualizer.desktopWidgets.isEmpty {
+            Picker("Desktop colours", selection: $visualizer.desktopColours) {
+                ForEach(MenubarVisualizerDeskColours.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.menu)
+            Toggle("Move desktop widgets", isOn: $visualizer.isMovingDesktopWidgets)
+                .annotation("Drag them where you want, then turn this off so clicks go through to the desktop again.")
         }
     }
 

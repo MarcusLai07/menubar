@@ -13,31 +13,61 @@ import Testing
 struct MenubarVisualizerModelTests {
     private let themeColors = MenubarWidgetColors(accent: ["#FF0000", "#00FF00"], tile: [], text: [], selectedText: [])
 
-    @Test("The snapshot carries the settings the helper draws with")
-    func snapshotOptions() {
-        let snapshot = MenubarVisualizerModel.snapshot(style: .mirrored, size: .wide, colour: .menuBar, themeColors: themeColors)
-
-        #expect(snapshot.visualizer == MenubarVisualizerOptions(style: "mirrored", bars: 12, colour: "menubar"))
-        #expect(snapshot.colors == nil, "The menu bar colour needs no theme colours")
-        #expect(snapshot.isHidden == nil)
+    private func settings(
+        inMenuBar: Bool = true,
+        colour: MenubarVisualizerColour = .menuBar,
+        desktop: Set<MenubarVisualizerDeskWidget> = [],
+        desktopColours: MenubarVisualizerDeskColours = .violet,
+        isMoving: Bool = false
+    ) -> MenubarVisualizerModel.Settings {
+        MenubarVisualizerModel.Settings(
+            inMenuBar: inMenuBar, style: .mirrored, size: .wide, colour: colour,
+            desktop: desktop, desktopColours: desktopColours, isMoving: isMoving
+        )
     }
 
-    @Test("The accent colour sends the theme's colours, when there is a theme")
+    @Test("The snapshot carries the settings the helper draws with")
+    func snapshotOptions() {
+        let snapshot = MenubarVisualizerModel.snapshot(settings(desktop: [.wave, .bars], desktopColours: .mint, isMoving: true), themeColors: themeColors)
+
+        #expect(snapshot.visualizer == MenubarVisualizerOptions(
+            style: "mirrored", bars: 12, colour: "menubar", desktop: ["bars", "wave"], desktopColours: "mint", moving: true
+        ))
+        #expect(snapshot.colors == nil, "Neither the menu bar colour nor Mint needs the theme's colours")
+        #expect(snapshot.isHidden == false)
+    }
+
+    @Test("With only desktop widgets on, the helper runs but its menu bar item hides")
+    func desktopOnly() {
+        let onlyDesktop = settings(inMenuBar: false, desktop: [.ring])
+        #expect(onlyDesktop.isActive)
+        #expect(MenubarVisualizerModel.snapshot(onlyDesktop, themeColors: nil).isHidden == true)
+        #expect(!settings(inMenuBar: false).isActive, "Nothing on: the helper isn't needed")
+    }
+
+    @Test("Either accent sends the theme's colours, when there is a theme")
     func accentColours() {
-        #expect(MenubarVisualizerModel.snapshot(style: .spectrum, size: .compact, colour: .accent, themeColors: themeColors).colors == themeColors)
-        #expect(MenubarVisualizerModel.snapshot(style: .spectrum, size: .compact, colour: .accent, themeColors: nil).colors == nil)
+        #expect(MenubarVisualizerModel.snapshot(settings(colour: .accent), themeColors: themeColors).colors == themeColors)
+        #expect(MenubarVisualizerModel.snapshot(settings(desktop: [.bars], desktopColours: .accent), themeColors: themeColors).colors == themeColors)
+        #expect(MenubarVisualizerModel.snapshot(settings(desktopColours: .accent), themeColors: themeColors).colors == nil,
+                "A desktop accent with no desktop widgets needs nothing")
+        #expect(MenubarVisualizerModel.snapshot(settings(colour: .accent), themeColors: nil).colors == nil)
     }
 
     @Test("The menu ticks the current choices and every entry it offers is understood")
     func menu() throws {
-        let snapshot = MenubarVisualizerModel.snapshot(style: .spectrum, size: .wide, colour: .accent, themeColors: nil)
+        let snapshot = MenubarVisualizerModel.snapshot(settings(colour: .accent, desktop: [.ring], isMoving: true), themeColors: nil)
         let entries = try #require(snapshot.menu)
         let checked = entries.filter { $0.isChecked == true }.compactMap(\.id)
 
-        #expect(checked == ["style.spectrum", "size.wide", "colour.accent"])
+        #expect(checked == ["style.mirrored", "size.wide", "colour.accent", "desktop.ring", "moving"])
         for id in entries.compactMap(\.id) {
             #expect(MenubarVisualizerModel.choice(id) != nil, "\(id) is handled")
         }
+        let moving = try #require(entries.first { $0.id == "moving" })
+        #expect(moving.isEnabled == true)
+        let idle = MenubarVisualizerModel.snapshot(settings(), themeColors: nil).menu?.first { $0.id == "moving" }
+        #expect(idle?.isEnabled == false, "Nothing to move without desktop widgets")
     }
 
     @Test("Menu choices parse; unknown ones don't")
@@ -45,23 +75,35 @@ struct MenubarVisualizerModelTests {
         #expect(MenubarVisualizerModel.choice("style.mirrored") == .style(.mirrored))
         #expect(MenubarVisualizerModel.choice("size.compact") == .size(.compact))
         #expect(MenubarVisualizerModel.choice("colour.menubar") == .colour(.menuBar))
+        #expect(MenubarVisualizerModel.choice("desktop.wave") == .desktop(.wave))
+        #expect(MenubarVisualizerModel.choice("moving") == .moving)
         #expect(MenubarVisualizerModel.choice("audio") == .audioSettings)
         #expect(MenubarVisualizerModel.choice("off") == .turnOff)
         #expect(MenubarVisualizerModel.choice("style.loud") == nil)
+        #expect(MenubarVisualizerModel.choice("desktop.clock") == nil)
         #expect(MenubarVisualizerModel.choice("style") == nil)
         #expect(MenubarVisualizerModel.choice("off.now") == nil)
         #expect(MenubarVisualizerModel.choice("") == nil)
     }
 
-    @Test("The visualizer has its own named helper, and its settings use the snapshot's short key")
+    @Test("Desktop widgets are stored as a list in a fixed order, ignoring unknown names")
+    func storedDesktopList() {
+        #expect(MenubarVisualizerDeskWidget.string(from: [.wave, .bars]) == "bars,wave")
+        #expect(MenubarVisualizerDeskWidget.set(from: "wave,clock,ring") == [.wave, .ring])
+        #expect(MenubarVisualizerDeskWidget.set(from: nil).isEmpty)
+        #expect(MenubarVisualizerDeskWidget.set(from: "").isEmpty)
+    }
+
+    @Test("The visualizer has its own named helper, and its settings use the snapshot's short keys")
     func channel() throws {
         #expect(MenubarWidgetChannel.bundleURL(.visualizer, in: URL(filePath: "/A.app")).path
             == "/A.app/Contents/Library/Extras/Visualizer.app")
         #expect(MenubarWidgetChannel.autosaveName(.visualizer) == "Menubar.Visualizer")
 
-        let data = try JSONEncoder().encode(MenubarWidgetSnapshot(visualizer: MenubarVisualizerOptions(style: "spectrum", bars: 7, colour: "menubar")))
+        let options = MenubarVisualizerOptions(style: "spectrum", bars: 7, colour: "menubar", desktop: ["ring"], desktopColours: "ocean", moving: false)
+        let data = try JSONEncoder().encode(MenubarWidgetSnapshot(visualizer: options))
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let options = try #require(object["visualizer"] as? [String: Any])
-        #expect(Set(options.keys) == ["style", "bars", "colour"])
+        let keys = try #require(object["visualizer"] as? [String: Any]).keys
+        #expect(Set(keys) == ["style", "bars", "colour", "desktop", "desktopColours", "moving"])
     }
 }

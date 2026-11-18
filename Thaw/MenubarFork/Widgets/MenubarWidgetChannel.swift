@@ -63,6 +63,12 @@ nonisolated struct MenubarVisualizerOptions: Codable, Equatable {
     var bars: Int?
     /// "menubar" or "accent".
     var colour: String?
+    /// The desktop widgets to show: "bars", "ring" and "wave".
+    var desktop: [String]?
+    /// Their colours: "violet", "ocean", "mint", "sunset" or "accent".
+    var desktopColours: String?
+    /// While true, the desktop widgets can be dragged.
+    var moving: Bool?
 }
 
 /// What the Menubar fork shows in one of its own items. Must match the
