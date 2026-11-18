@@ -259,6 +259,12 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
    - **Hooks in Thaw's code:** the per-source loop in `AXBoundsCropper.cropSource`, and one condition each in `preferredCachedImage` and `preferredRevealedImage`. Drop them once Thaw fixes #1454 itself.
    - **0.2.2:** 4 s and 60 s after launch, `EarlierBuildPictures.dropCut` removes pictures an earlier build saved that run into an edge. Capture Hidden Items never retakes Control Center items such as Wi-Fi, so beta 6's slices of those stayed for good.
 
+10. **Left side fixes (2026-11-18), released as 0.2.3.**
+   - **The bug:** Workspaces sometimes vanished while an app was in front. The panel read where the app's menus end through Thaw's saved reading. Taken just as an app came forward, that reading can hold the previous app's menus, and it's kept until the next switch.
+   - **The fix:** it now reads fresh (`getApplicationMenuFrame(bypassCache: true)`) and again 0.4 s after an app switch.
+   - **Diagnostics:** Copy Diagnostics now lists why each display's panel last showed or hid.
+   - **Not fixed, Thaw's:** a hidden item can keep its slot in the menu bar, an empty gap. Seen with Spotlight beside Notion Calendar, under Standard hiding. Thaw issue #1596 reports the same under Native hiding after switching desktops.
+
 ## Before Phase 2: AeroSpace (you set it up)
 
 - Install it with `brew install --cask nikitabobko/tap/aerospace` and grant it Accessibility.

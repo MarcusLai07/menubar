@@ -35,6 +35,8 @@ nonisolated struct MenubarDiagnostics: Equatable {
     var micInUse: Bool
     var cameraInUse: Bool
     var crashes: [CrashReport]
+    /// Why the left side's panel last showed or hid, per display.
+    var leftSide: [String] = []
 
     /// Crash reports are kept this long in the list.
     static let crashWindow: TimeInterval = 7 * 24 * 3600
@@ -51,6 +53,10 @@ nonisolated struct MenubarDiagnostics: Equatable {
         lines.append("Theme: \(theme ?? "none")")
         lines.append("Make room: \(makeRoom ? "on" : "off")")
         lines.append("Microphone in use: \(micInUse ? "yes" : "no") · Camera in use: \(cameraInUse ? "yes" : "no")")
+        if !leftSide.isEmpty {
+            lines.append("Left side:")
+            lines += leftSide.map { "  \($0)" }
+        }
         lines.append("")
         lines.append("Crash reports in the last 7 days: \(crashes.count)")
         lines += crashes.map { "  \($0.name)" }
@@ -121,7 +127,8 @@ enum MenubarDiagnosticsReader {
             makeRoom: UserDefaults.standard.bool(forKey: MakeRoom.enabledKey),
             micInUse: DeviceUse.isMicrophoneInUse(),
             cameraInUse: DeviceUse.isCameraInUse(),
-            crashes: MenubarDiagnostics.crashReports(in: names)
+            crashes: MenubarDiagnostics.crashReports(in: names),
+            leftSide: MenubarFork.leftBar.decisionLines
         )
     }
 }

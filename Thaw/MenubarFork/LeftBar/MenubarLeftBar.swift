@@ -49,6 +49,15 @@ final class MenubarLeftBar {
     /// refresh costs a comparison instead of new views.
     private var laidOutFrom: [CGDirectDisplayID: String] = [:]
 
+    /// Why each display's panel last showed or hid, for Copy Diagnostics.
+    private(set) var decisions: [CGDirectDisplayID: String] = [:]
+    private let log = DiagLog(category: "MenubarLeftBar")
+
+    /// decisions as lines, one per display.
+    var decisionLines: [String] {
+        decisions.sorted { $0.key < $1.key }.map { "display \($0.key): \($0.value)" }
+    }
+
     /// The panel's distance from each display's left edge, in points.
     static let distanceKey = "menubarLeftBarDistance"
 
@@ -76,7 +85,13 @@ final class MenubarLeftBar {
         let workspace = NSWorkspace.shared.notificationCenter
         observers = [
             workspace.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.refresh() }
+                // The menu bar can still show the last app's menus when this
+                // arrives, so the menus' end is read again once it has switched.
+                Task { @MainActor in
+                    self?.refresh()
+                    try? await Task.sleep(for: .milliseconds(400))
+                    self?.refresh()
+                }
             },
             workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in
@@ -128,13 +143,16 @@ final class MenubarLeftBar {
         guard Self.menuBarShows(on: screen) else {
             panels[display]?.orderOut(nil)
             laidOutFrom[display] = nil
+            note("hidden: the menu bar is hidden (full-screen app or auto-hide)", on: display)
             return
         }
         let ordered = MenubarWidgetKind.allCases.compactMap { kind in entries[kind].map { (kind, $0) } }
         let full = ordered.compactMap { kind, entry in entry.content(screen, false).map { (kind, $0, entry.onEvent) } }
         let compact = ordered.compactMap { kind, entry in entry.content(screen, true).map { (kind, $0, entry.onEvent) } }
         let height = screen.getMenuBarHeightEstimate()
-        let menusEnd = screen.getApplicationMenuFrame()?.maxX
+        // Not Thaw's saved reading: one taken while an app was coming forward
+        // can hold the last app's menus, and it's kept until the next switch.
+        let menusEnd = screen.getApplicationMenuFrame(bypassCache: true)?.maxX
         let distance = Self.distance
         let inputs = [
             full.map { Self.signature($0.1) }.joined(separator: "|"),
@@ -160,8 +178,10 @@ final class MenubarLeftBar {
         )
         else {
             panels[display]?.orderOut(nil)
+            note(Self.hiddenReason(hasContent: !full.isEmpty, menusEnd: menusEnd, screen: screen), on: display)
             return
         }
+        note("shown at \(Self.points(placement.frame.minX))–\(Self.points(placement.frame.maxX))\(placement.compact ? ", folded" : "")", on: display)
         let panel = panels[display] ?? makePanel()
         panels[display] = panel
         panel.appearance = shades[display].flatMap(NSAppearance.init(named:))
@@ -178,6 +198,22 @@ final class MenubarLeftBar {
         let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
         hosting.sizingOptions = []
         return hosting
+    }
+
+    private func note(_ decision: String, on display: CGDirectDisplayID) {
+        guard decisions[display] != decision else { return }
+        decisions[display] = decision
+        log.info("Left side, display \(display): \(decision)")
+    }
+
+    private static func hiddenReason(hasContent: Bool, menusEnd: CGFloat?, screen: NSScreen) -> String {
+        guard hasContent else { return "hidden: nothing to show on this display" }
+        let limit = screen.frameOfNotch?.minX ?? screen.frame.midX
+        return "hidden: no room, app menus end at \(points(menusEnd)) and the notch or middle at \(points(limit))"
+    }
+
+    private static func points(_ value: CGFloat?) -> String {
+        value.map { "\(Int($0.rounded())) pt" } ?? "unknown"
     }
 
     /// What content shows, as text, for telling a change from a repeat.
