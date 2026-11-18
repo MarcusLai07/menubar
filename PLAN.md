@@ -257,6 +257,7 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
    - **The guard:** `Thaw/MenubarFork/Capture/CaptureIndicatorGuard.swift` recognises a cut-off piece of the pill (about RGB 116, 124, 244, at a crop edge). One such crop in a capture source makes every crop from that source keep its prior picture.
    - **Saved pictures:** one that shows the pill gives way to any new picture. Without that, Thaw's "keep the taller picture" rule would keep the pill for good.
    - **Hooks in Thaw's code:** the per-source loop in `AXBoundsCropper.cropSource`, and one condition each in `preferredCachedImage` and `preferredRevealedImage`. Drop them once Thaw fixes #1454 itself.
+   - **0.2.2:** 4 s and 60 s after launch, `EarlierBuildPictures.dropCut` removes pictures an earlier build saved that run into an edge. Capture Hidden Items never retakes Control Center items such as Wi-Fi, so beta 6's slices of those stayed for good.
 
 ## Before Phase 2: AeroSpace (you set it up)
 

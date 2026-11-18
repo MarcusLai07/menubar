@@ -101,3 +101,35 @@ nonisolated enum CaptureIndicatorGuard {
         }
     }
 }
+
+/// Pictures an earlier build saved that run into a side of their crop.
+///
+/// Thaw keeps a hidden item's picture from an earlier build until it takes a
+/// new one. Before beta 7 it saved pictures cut off mid-slide, and Capture
+/// Hidden Items never retakes some items, such as Wi-Fi, which Control Center
+/// manages, so their slices stayed for good. Without its picture an item
+/// shows its app or symbol icon until a good picture is taken.
+@MainActor
+enum EarlierBuildPictures {
+    /// Drops the cut ones from cache and saves it.
+    /// - Returns: How many were dropped.
+    @discardableResult
+    static func dropCut(from cache: MenuBarItemImageCache) -> Int {
+        let cut = cutKeys(in: cache.capturesByTag)
+        guard !cut.isEmpty else { return 0 }
+        for tag in cut {
+            cache.removeCapture(for: tag)
+        }
+        cache.saveToDisk()
+        MenuBarItemImageCache.diagLog.info("Dropped \(cut.count) cut picture(s) saved by an earlier build")
+        return cut.count
+    }
+
+    nonisolated static func cutKeys<Key: Hashable>(in captures: [Key: MenuBarItemGlyphCapture]) -> [Key] {
+        captures.compactMap { key, capture in
+            guard capture.isFromEarlierBuild else { return nil }
+            let isCut = MenuBarItemImageCache.isClippedAtLeadingEdge(capture) || MenuBarItemImageCache.isClippedAtTrailingEdge(capture)
+            return isCut ? key : nil
+        }
+    }
+}

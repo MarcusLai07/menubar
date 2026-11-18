@@ -63,6 +63,12 @@ enum MenubarFork {
                 // The layout's controller is only running once launch has settled.
                 MenubarWidgets.removeNumberedWidgetLeftovers(controller: appState.menuBarManager.sectionController)
                 MenubarSetup.showIfNeeded(appState: appState)
+                EarlierBuildPictures.dropCut(from: appState.imageCache)
+            }
+            // Again once the saved pictures have surely loaded.
+            try? await Task.sleep(for: .seconds(60))
+            if let appState {
+                EarlierBuildPictures.dropCut(from: appState.imageCache)
             }
         }
     }

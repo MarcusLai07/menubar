@@ -116,4 +116,22 @@ struct CaptureIndicatorGuardTests {
         #expect(MenuBarItemImageCache.preferredCachedImage(existing: saved, candidate: calendar).cgImage === calendar.cgImage)
         #expect(MenuBarItemImageCache.preferredRevealedImage(existing: saved, candidate: calendar).cgImage === calendar.cgImage)
     }
+
+    @Test("Of an earlier build's pictures, the ones running into a side are dropped")
+    func earlierBuildCutPictures() throws {
+        let sliver = try picture(width: 44, height: 66) { context in
+            context.setFillColor(Self.white)
+            context.fill(CGRect(x: 0, y: 20, width: 6, height: 26))
+        }
+        let whole = try picture(width: 44, height: 66) { context in
+            context.setFillColor(Self.white)
+            context.fill(CGRect(x: 10, y: 20, width: 24, height: 26))
+        }
+        let captures = [
+            "wifi": MenuBarItemGlyphCapture(cgImage: sliver, scale: 2, isFromEarlierBuild: true),
+            "focus": MenuBarItemGlyphCapture(cgImage: whole, scale: 2, isFromEarlierBuild: true),
+            "battery": MenuBarItemGlyphCapture(cgImage: sliver, scale: 2),
+        ]
+        #expect(EarlierBuildPictures.cutKeys(in: captures) == ["wifi"], "This build's own pictures and whole ones stay")
+    }
 }
