@@ -252,6 +252,12 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
    - **Saved pictures:** pictures saved by beta 6 are used until retaken. Option-click Capture Hidden Items (Settings › Layout) retakes them all.
    - **Checked:** Thaw's full suite has 7,201 passing. 11 Layout and search item-menu tests fail the same way on unmodified upstream on this Mac, where a `ClosureMenuItem` cast fails. Strict lint passes. The installed build ran with its helpers, Workspaces against the notch, and about 0.6% CPU.
 
+9. **Recording-indicator guard (2026-11-18), released as 0.2.1.** For Thaw issue #1454, which beta 7 doesn't fully fix.
+   - **The cause:** Thaw captures the bar with ScreenCaptureKit, which lights macOS's purple recording indicator. When the indicator appears after Thaw has read where the items are, it pushes them aside. One item's crop then holds the purple pill, and its neighbours get slices.
+   - **The guard:** `Thaw/MenubarFork/Capture/CaptureIndicatorGuard.swift` recognises a cut-off piece of the pill (about RGB 116, 124, 244, at a crop edge). One such crop in a capture source makes every crop from that source keep its prior picture.
+   - **Saved pictures:** one that shows the pill gives way to any new picture. Without that, Thaw's "keep the taller picture" rule would keep the pill for good.
+   - **Hooks in Thaw's code:** the per-source loop in `AXBoundsCropper.cropSource`, and one condition each in `preferredCachedImage` and `preferredRevealedImage`. Drop them once Thaw fixes #1454 itself.
+
 ## Before Phase 2: AeroSpace (you set it up)
 
 - Install it with `brew install --cask nikitabobko/tap/aerospace` and grant it Accessibility.

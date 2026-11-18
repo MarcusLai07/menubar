@@ -363,6 +363,7 @@ private nonisolated struct CropRun {
             forgivenTags: context.forgivenTags
         )
         let reader = reader
+        var verdicts: [(item: MenuBarItem, verdict: AXCropRules.Verdict)] = []
         for (item, bounds) in candidates {
             let verdict = AXCropRules.verdict(
                 for: AXCropRules.Candidate(item: item, bounds: bounds, capture: capture, source: source),
@@ -374,6 +375,10 @@ private nonisolated struct CropRun {
             if case let .cropped(_, cropRect) = verdict {
                 claimedCropRects[source, default: [:]][cropRect] = item.tag
             }
+            verdicts.append((item, verdict))
+        }
+        // Menubar fork: macOS's recording indicator in a crop means the bar moved mid-capture (Thaw #1454).
+        for (item, verdict) in CaptureIndicatorGuard.screened(verdicts, isIndicator: { $0.tag.isCaptureActivityIndicator }) {
             pass.record(verdict, for: item)
         }
     }
