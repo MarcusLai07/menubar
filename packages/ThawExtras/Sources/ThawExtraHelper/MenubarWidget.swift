@@ -44,9 +44,11 @@ struct MenubarWidgetSnapshot: Codable, Equatable {
     var colors: MenubarWidgetColors?
     /// Takes the item out of the menu bar while the widget has nothing to show.
     var isHidden: Bool?
+    /// The visualizer's settings; only the visualizer widget reads them.
+    var visualizer: MenubarVisualizerOptions?
 
     enum CodingKeys: String, CodingKey {
-        case title, symbol, toolTip, menu, segments, colors
+        case title, symbol, toolTip, menu, segments, colors, visualizer
         case isHidden = "hidden"
         case hasImage = "image"
         case isTemplate = "template"
@@ -57,7 +59,7 @@ struct MenubarWidgetSnapshot: Codable, Equatable {
 /// (MenubarWidgetKind and MenubarWidgetChannel).
 enum MenubarWidgetChannel {
     /// The widget roles scripts/wrap-extra-helpers.sh builds a bundle for.
-    static let widgets: Set<String> = ["workspaces", "lights"]
+    static let widgets: Set<String> = ["workspaces", "lights", "visualizer"]
 
     /// The widget in <app id>.extra.<widget>, or nil for any other bundle.
     static func widgetID(bundleIdentifier: String) -> String? {
@@ -119,6 +121,8 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     /// The appearance the tiles were last drawn for, so they're redrawn only
     /// when the menu bar really turns light or dark.
     private var drawnDark: Bool?
+    /// Draws the visualizer widget's live bars itself; nil for every other widget.
+    private var visualizer: VisualizerItem?
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ThawExtraHelper", category: "widget")
 
     /// Starts the widget when this bundle is one. Returns false for every
@@ -148,6 +152,9 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
         statusItem.button?.target = self
         statusItem.button?.action = #selector(clicked(_:))
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        if widget == "visualizer" {
+            visualizer = VisualizerItem(statusItem: statusItem)
+        }
         exitWithParent()
         // Read first, so a widget that starts hidden never flashes in.
         reload()
@@ -176,6 +183,7 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     @objc private func applyVisibility() {
         let isHidden = ExtraVisibilityChannel.hiddenBundles(parent: parentBundleIdentifier).contains(bundleIdentifier)
             || snapshot?.isHidden == true
+        visualizer?.setShown(!isHidden)
         guard statusItem.isVisible == isHidden else { return }
         statusItem.isVisible = !isHidden
     }
@@ -193,6 +201,12 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
         guard let button = statusItem.button else { return }
         button.toolTip = snapshot?.toolTip ?? snapshot?.title
         button.setAccessibilityLabel(snapshot?.toolTip ?? snapshot?.title ?? "Menubar")
+        if let visualizer {
+            // The bars are layers of the button's own; no title or picture.
+            visualizer.apply(snapshot?.visualizer, colors: snapshot?.colors)
+            attachMenu()
+            return
+        }
         if let segments = snapshot?.segments, !segments.isEmpty {
             // Tiles open the menu by hand on a right-click, so it stays detached.
             segmentLayout = MenubarWidgetSegmentRenderer.layout(segments)
@@ -207,6 +221,11 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
         button.title = snapshot?.title ?? ""
         button.image = image()
         button.imagePosition = button.title.isEmpty ? .imageOnly : (button.image == nil ? .noImage : .imageLeading)
+        attachMenu()
+    }
+
+    /// A click opens the snapshot's menu when it has one; otherwise clicks go back to the app.
+    private func attachMenu() {
         if let entries = snapshot?.menu, !entries.isEmpty {
             if statusItem.menu == nil {
                 let menu = NSMenu()
@@ -316,6 +335,13 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         menu.autoenablesItems = false
+        if let line = visualizer?.statusLine {
+            // Only the helper knows whether it hears anything.
+            let status = NSMenuItem(title: line, action: nil, keyEquivalent: "")
+            status.isEnabled = false
+            menu.addItem(status)
+            menu.addItem(.separator())
+        }
         for entry in snapshot?.menu ?? [] {
             if entry.isSeparator == true {
                 menu.addItem(.separator())

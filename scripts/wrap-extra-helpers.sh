@@ -17,7 +17,7 @@ done
 # The Menubar fork's own widgets, one bundle each so each hides and moves on its own.
 # Earlier builds made numbered "Menubar Widget N" bundles; an incremental build keeps them.
 rm -rf "$extras"/"Menubar Widget "*.app(N)
-for role in workspaces lights; do
+for role in workspaces lights visualizer; do
     "${SRCROOT}/scripts/assemble-extra-helper.sh" "$exe" "$extras" "${PRODUCT_BUNDLE_IDENTIFIER}" "$role" "$identity"
 done
 rm -f "$exe"

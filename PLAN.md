@@ -270,6 +270,15 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
    - **The fix:** `MenubarLeftBarPanel` answers hit tests itself, `nonisolated`, without touching SwiftUI.
    - **Diagnosing hangs:** `sample <pid> 5` shows such stacks.
 
+12. **Visualizer widget (2026-11-19).** Live bars for whatever the Mac is playing, ported from the DeskViz prototype. That prototype measured three desktop widgets with music playing: 16.6 MB and 4.2% CPU drawn with Core Animation, against 83 MB and 8.7% with Metal.
+   - **The helper does it all:** `…extra.visualizer` ("Visualizer") listens through a Core Audio process tap on the system's output, runs one FFT per frame, and moves Core Animation layers in its own status item about 30 times a second (`VisualizerAudio.swift`, `VisualizerItem.swift` in `packages/ThawExtras`). Nothing crosses between the processes per frame. The snapshot channel only carries the settings (`visualizer` in the snapshot, plus the theme's `colors` for the accent).
+   - **Why not Metal:** in DeskViz, Metal cost a fixed ~40 MB of GPU driver memory while drawing. Core Animation layers cost almost nothing in the process.
+   - **App side:** `Thaw/MenubarFork/Visualizer/MenubarVisualizer.swift`. Settings › Menubar Widgets › Visualizer has a switch (`menubarVisualizerEnabled`, off by default), Style (spectrum or mirrored), Size (7 or 12 bars) and Colour (the menu bar's, or the theme's accent). The item's menu offers the same, plus System Audio Recording Settings… and Turn Off. Right side only, since the left panel is drawn by the app.
+   - **Resting:** 10 fps after 3 s of silence, then no drawing at all until sound returns. It stops drawing while Thaw hides the item or the displays sleep, and stops listening 3 s later.
+   - **Permission:** macOS asks once to let Visualizer record system audio. `assemble-extra-helper.sh` gives this helper only an `NSAudioCaptureUsageDescription` and the `com.apple.security.device.audio-input` entitlement. Until it's allowed, the tap hears silence and the menu says so.
+   - **Tests:** `VisualizerBarsTests` (helper) and `MenubarVisualizerModelTests` (app).
+   - **Not yet:** bars on the left side; a full-height mode.
+
 ## Before Phase 2: AeroSpace (you set it up)
 
 - Install it with `brew install --cask nikitabobko/tap/aerospace` and grant it Accessibility.

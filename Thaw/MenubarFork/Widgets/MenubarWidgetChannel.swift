@@ -55,6 +55,16 @@ nonisolated struct MenubarWidgetColors: Codable, Equatable {
     var selectedText: [String]
 }
 
+/// The visualizer's settings. Must match the helper's copy (VisualizerItem.swift).
+nonisolated struct MenubarVisualizerOptions: Codable, Equatable {
+    /// "spectrum" or "mirrored".
+    var style: String?
+    /// How many bars.
+    var bars: Int?
+    /// "menubar" or "accent".
+    var colour: String?
+}
+
 /// What the Menubar fork shows in one of its own items. Must match the
 /// helper's copy in packages/ThawExtras (MenubarWidget.swift); the JSON keys
 /// are a format shared between two processes, so keep them.
@@ -74,9 +84,11 @@ nonisolated struct MenubarWidgetSnapshot: Codable, Equatable {
     /// Takes the item out of the menu bar until a snapshot without it, for a
     /// widget with nothing to show right now.
     var isHidden: Bool?
+    /// The visualizer's settings; only the visualizer helper reads them.
+    var visualizer: MenubarVisualizerOptions?
 
     enum CodingKeys: String, CodingKey {
-        case title, symbol, toolTip, menu, segments, colors
+        case title, symbol, toolTip, menu, segments, colors, visualizer
         case isHidden = "hidden"
         case hasImage = "image"
         case isTemplate = "template"
@@ -121,6 +133,7 @@ nonisolated enum MenubarWidgetEvent: Equatable {
 nonisolated enum MenubarWidgetKind: String, CaseIterable, Identifiable {
     case workspaces
     case lights
+    case visualizer
 
     var id: String {
         rawValue
@@ -132,6 +145,7 @@ nonisolated enum MenubarWidgetKind: String, CaseIterable, Identifiable {
         switch self {
         case .workspaces: "Workspaces"
         case .lights: "Mic & Camera"
+        case .visualizer: "Visualizer"
         }
     }
 
@@ -139,6 +153,7 @@ nonisolated enum MenubarWidgetKind: String, CaseIterable, Identifiable {
         switch self {
         case .workspaces: "rectangle.3.group"
         case .lights: "record.circle"
+        case .visualizer: "waveform"
         }
     }
 }

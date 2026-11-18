@@ -99,6 +99,7 @@ enum MenubarDiagnosticsReader {
         let positions: [MenubarWidgetKind: MenubarWidgetPosition?] = [
             .workspaces: MenubarFork.desktops.isEnabled ? MenubarFork.desktops.position : nil,
             .lights: MenubarFork.lights.isEnabled ? MenubarFork.lights.position : nil,
+            .visualizer: MenubarFork.visualizer.isEnabled ? .right : nil,
         ]
         let widgets = MenubarWidgetKind.allCases.map { kind in
             let bundle = MenubarWidgetChannel.bundleIdentifier(kind)

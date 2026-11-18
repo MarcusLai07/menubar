@@ -18,8 +18,28 @@ case $role in
   slot[1-6]) name="$prefix Stand-In ${role#slot}" symbol=square.dashed ;;
   workspaces) name="Workspaces" symbol=rectangle.3.group ;;
   lights) name="Mic & Camera" symbol=record.circle ;;
+  visualizer) name="Visualizer" symbol=waveform ;;
   *) echo "unknown role $role" >&2; exit 1 ;;
 esac
+# The visualizer listens to the system's sound output through a Core Audio tap.
+# macOS asks before allowing that, giving this reason, and the hardened runtime
+# needs the audio-input entitlement for it.
+audio_keys=""
+entitlements=()
+if [[ $role == visualizer ]]; then
+  audio_keys="  <key>NSAudioCaptureUsageDescription</key><string>Visualizer listens to what your Mac is playing to draw its bars. The sound is only measured in memory: it is never recorded, played or sent anywhere.</string>"
+  entitlements_file=$(mktemp -t visualizer-entitlements)
+  cat > "$entitlements_file" <<ENTITLEMENTS
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.device.audio-input</key><true/>
+</dict>
+</plist>
+ENTITLEMENTS
+  entitlements=(--entitlements "$entitlements_file")
+fi
 app="$out/$name.app"
 # The name goes into XML below, where a bare "&" (as in "Mic & Camera") is invalid.
 xml_name=${name//&/&amp;}
@@ -40,11 +60,15 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>27.0</string>
   <key>LSUIElement</key><true/>
   <key>ThawExtraSymbol</key><string>$symbol</string>
+$audio_keys
 </dict>
 </plist>
 PLIST
 # Ad-hoc signatures cannot carry a secure timestamp; real ones need one to notarize.
 timestamp=--timestamp
 [[ $identity == - ]] && timestamp=--timestamp=none
-codesign --force --sign "$identity" --options runtime $timestamp "$app"
+codesign --force --sign "$identity" --options runtime $timestamp "${entitlements[@]}" "$app"
+if [[ -n ${entitlements_file:-} ]]; then
+  rm -f "$entitlements_file"
+fi
 echo "$app"

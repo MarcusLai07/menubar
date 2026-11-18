@@ -14,6 +14,7 @@ import ThawUI
 struct MenubarWidgetsSettingsPane: View {
     @Bindable private var workspaces = MenubarFork.desktops
     @Bindable private var lights = MenubarFork.lights
+    @Bindable private var visualizer = MenubarFork.visualizer
     @AppStorage(MenubarLeftBar.distanceKey) private var leftDistance = Double(MenubarLeftBarPlacement.defaultDistance)
 
     private var usesLeftSide: Bool {
@@ -43,6 +44,7 @@ struct MenubarWidgetsSettingsPane: View {
                     MenubarWidgetPositionPicker(position: $lights.position)
                 }
             }
+            visualizerSection
             if usesLeftSide {
                 ThawSection("Left Side") {
                     leftSpot
@@ -51,6 +53,32 @@ struct MenubarWidgetsSettingsPane: View {
         }
         .task {
             workspaces.refresh()
+        }
+    }
+
+    /// Live bars for what the Mac is playing. Right side only: the helper draws them in its own item.
+    private var visualizerSection: some View {
+        ThawSection("Visualizer") {
+            Toggle("Show Visualizer", isOn: $visualizer.isEnabled)
+                .annotation(
+                    "Live bars for whatever your Mac is playing, with the menu bar's items. They rest when nothing plays.",
+                    more: "macOS asks once to let Visualizer record system audio. The sound is only measured in memory: it's never recorded, played or sent anywhere."
+                )
+            if visualizer.isEnabled {
+                Picker("Style", selection: $visualizer.style) {
+                    ForEach(MenubarVisualizerStyle.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.menu)
+                Picker("Size", selection: $visualizer.size) {
+                    ForEach(MenubarVisualizerSize.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.menu)
+                Picker("Colour", selection: $visualizer.colour) {
+                    ForEach(MenubarVisualizerColour.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .annotation("The accent is your theme's, or the system's without one.")
+            }
         }
     }
 
