@@ -15,6 +15,9 @@ struct ProfileSettingsPane: View {
     @Environment(\.undoManager) private var undoManager
     let profileManager: ProfileManager
 
+    /// Where the page asks for a file to export to or import from. Tests replace these so no panel opens.
+    var fileChoosers = FileChoosers()
+
     @State private var newProfileName = ""
     @State private var isApplying = false
     @State private var editingProfileID: UUID?
@@ -224,7 +227,7 @@ struct ProfileSettingsPane: View {
             profileManager.activeProfileID = profileID
             newProfileName = ""
             registerProfileUndo(
-                .delete(id: profileID, wasActive: true),
+                .delete(id: profileID),
                 actionName: String(localized: "Create Profile"),
                 manager: profileManager,
                 undoManager: undoManager,
@@ -250,13 +253,7 @@ struct ProfileSettingsPane: View {
             current: profileManager.currentLayoutSnapshot(from: appState),
             profile: profile.menuBarLayout
         )
-        diff.settingChanges = ProfileLayoutDiff.settingChanges(
-            current: GeneralSettingsSnapshot.capture(from: appState.settings.general),
-            profile: profile.generalSettings
-        ) + {
-            let current = AdvancedSettingsSnapshot.capture(from: appState.settings.advanced)
-            return ProfileLayoutDiff.settingChanges(current: current, profile: profile.advancedSettings.merged(onto: current))
-        }()
+        diff.settingChanges = ProfilePreviewChanges.settingChanges(of: profile, appState: appState)
 
         // Warn only if the spacing the apply leaves on the menu bar's display would relaunch apps.
         let offset = ProfileRelaunchSafety.spacingOffset(of: profile, activeDisplayUUID: appState.settings.displaySettings.activeMenuBarDisplayUUID)
@@ -367,7 +364,7 @@ struct ProfileSettingsPane: View {
             try profileManager.duplicateProfile(id: id, newName: name)
             if let created = profileManager.profiles.first(where: { !existingIDs.contains($0.id) }) {
                 registerProfileUndo(
-                    .delete(id: created.id, wasActive: false),
+                    .delete(id: created.id),
                     actionName: String(localized: "Duplicate Profile"),
                     manager: profileManager,
                     undoManager: undoManager,
@@ -381,7 +378,7 @@ struct ProfileSettingsPane: View {
 
     private func deleteProfile(id: UUID) {
         do {
-            let profile = try ProfileDeletion.snapshotForUndo { try profileManager.loadProfile(id: id) }
+            let (profile, shortcut) = (try ProfileDeletion.snapshotForUndo { try profileManager.loadProfile(id: id) }, ProfileApplyShortcuts().shortcut(for: id))
             let index = profileManager.profiles.firstIndex { $0.id == id }
             let metadata = index.map { profileManager.profiles[$0] }
             let wasActive = profileManager.activeProfileID == id
@@ -392,7 +389,7 @@ struct ProfileSettingsPane: View {
             }
             if let profile, let index, let metadata {
                 registerProfileUndo(
-                    .restore(profile: profile, metadata: metadata, at: index, wasActive: wasActive),
+                    .restore(profile: profile, metadata: metadata, at: index, wasActive: wasActive, shortcut: shortcut),
                     actionName: String(localized: "Delete Profile"),
                     manager: profileManager,
                     undoManager: undoManager,
@@ -406,12 +403,7 @@ struct ProfileSettingsPane: View {
 
     private func exportProfile(id: UUID, name: String) {
         let safeName = name.replacingOccurrences(of: "/", with: "-")
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "\(safeName).json"
-        panel.canCreateDirectories = true
-
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = fileChoosers.save("\(safeName).json") else { return }
         do {
             try profileManager.exportProfile(id: id, to: url)
         } catch {
@@ -420,30 +412,24 @@ struct ProfileSettingsPane: View {
     }
 
     private func exportAllProfiles() {
-        guard let json = profileManager.exportAllProfiles() else {
+        let (json, unreadable) = profileManager.exportAllProfiles()
+        guard let json else {
             errorMessage = String(localized: "Failed to encode profiles for export.")
             return
         }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "\(Constants.displayName) Profiles.json"
-        panel.canCreateDirectories = true
-
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = fileChoosers.save("\(Constants.displayName) Profiles.json") else { return }
         do {
             try json.write(to: url, atomically: true, encoding: .utf8)
+            if !unreadable.isEmpty {
+                errorMessage = String(localized: "Exported, except profiles that couldn't be read: \(unreadable.formatted(.list(type: .and)))")
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
     private func importProfile() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = fileChoosers.open() else { return }
         do {
             try profileManager.importProfile(from: url)
         } catch {
@@ -453,47 +439,6 @@ struct ProfileSettingsPane: View {
 }
 
 // MARK: - Undo
-
-/// Value-based edits retain only the manager and profile data, allowing undo after pane teardown.
-private enum ProfileUndoStep {
-    /// Puts back a profile the user deleted, at its old manifest position.
-    case restore(profile: Profile, metadata: ProfileMetadata, at: Int, wasActive: Bool)
-    /// Removes a profile the user created or duplicated.
-    case delete(id: UUID, wasActive: Bool)
-    case rename(id: UUID, to: String)
-    /// Writes saved profile values back after a save or overwrite.
-    case replace([Profile])
-
-    /// Returns the inverse step for redo registration.
-    func apply(to manager: ProfileManager) throws -> ProfileUndoStep {
-        switch self {
-        case let .restore(profile, metadata, index, wasActive):
-            try manager.restoreProfile(profile, metadata: metadata, at: index, wasActive: wasActive)
-            return .delete(id: metadata.id, wasActive: wasActive)
-        case let .delete(id, wasActive):
-            let profile = try manager.loadProfile(id: id)
-            guard let index = manager.profiles.firstIndex(where: { $0.id == id }) else {
-                throw CocoaError(.fileNoSuchFile)
-            }
-            let metadata = manager.profiles[index]
-            try manager.deleteProfile(id: id)
-            if wasActive {
-                manager.activeProfileID = nil
-            }
-            return .restore(profile: profile, metadata: metadata, at: index, wasActive: wasActive)
-        case let .rename(id, to):
-            let previousName = manager.profiles.first { $0.id == id }?.name ?? ""
-            try manager.renameProfile(id: id, to: to)
-            return .rename(id: id, to: previousName)
-        case let .replace(profiles):
-            let previous = try profiles.map { try manager.loadProfile(id: $0.id) }
-            for profile in profiles {
-                try manager.replaceProfile(profile)
-            }
-            return .replace(previous)
-        }
-    }
-}
 
 /// Register completed edits against the manager so undo survives pane teardown.
 private func registerProfileUndo(

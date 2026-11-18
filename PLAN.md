@@ -238,6 +238,20 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
    - **Released:** 0.1.0, then 0.1.1. 0.1.0's updater looked for `gh` only in Homebrew's folders and missed Marcus's `~/.local/bin/gh`.
    - **Tested (2026-11-18):** a copy marked 0.0.9 found 0.1.1, downloaded it, checked it, swapped itself and restarted as 0.1.1 in about 4 seconds; its helpers came back. `/Applications/Menubar.app` is 0.1.1. 10 new tests (`MenubarUpdatesTests`) pass; so do Thaw's network inventory and navigation tests, and strict lint.
 
+8. **Merged Thaw beta 7 (2026-11-18), released as 0.2.0.** The fork now sits on Thaw's `development` branch as of 8b34c731: beta 7 (3.0.0-beta.7, build 126) plus later fixes, 97 commits in all.
+   - **Why:** hidden items' pictures in the second bar were sliced. Beta 6 kept pictures taken while an icon was still sliding in. Beta 7 and two later fixes (#1633, #1620) stop that.
+   - **What changed for the fork:**
+     - Thaw's About is now ThawUI's shared `AboutSettingsPane`, whose only updates card is Thaw's update channel. The fork shows its own `MenubarAboutPane` instead (`Thaw/MenubarFork/Settings/`), the beta 6 page with Menubar's card, through a `#if MENUBAR` in `ThawAboutPane`.
+     - ThawUI is a remote package (1.5.1) now, not a folder.
+     - PlatformRuntimeKit 1.2.17. Its licence terms are unchanged.
+     - Thaw renamed its own "Custom Status Icon" page to Widgets, so the fork's page is "Menubar Widgets" in the sidebar.
+     - Spacer labels moved out of Thaw's spacer manager into `Thaw/MenubarFork/Spacers/`, leaving four small hooks there.
+     - Themes map onto Thaw's new glass finishes: Clear and Liquid were dropped, and theme files may also name edge, sheer, dim and invert.
+     - The new "Space" helper is named "Menubar Space".
+     - Lint pins raised by one line each for AppDelegate's body and SettingsView's length.
+   - **Saved pictures:** pictures saved by beta 6 are used until retaken. Option-click Capture Hidden Items (Settings › Layout) retakes them all.
+   - **Checked:** Thaw's full suite has 7,201 passing. 11 Layout and search item-menu tests fail the same way on unmodified upstream on this Mac, where a `ClosureMenuItem` cast fails. Strict lint passes. The installed build ran with its helpers, Workspaces against the notch, and about 0.6% CPU.
+
 ## Before Phase 2: AeroSpace (you set it up)
 
 - Install it with `brew install --cask nikitabobko/tap/aerospace` and grant it Accessibility.

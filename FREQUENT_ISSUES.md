@@ -17,7 +17,6 @@ Thaw 3.0 runs on macOS 27, and Thaw 2.x runs on macOS 26 and, from 2.2, on macOS
     - [Full screen](#full-screen)
     - [Very many apps running](#very-many-apps-running)
     - [Siri and voice](#siri-and-voice)
-    - [Clicks in Settings](#clicks-in-settings)
     - [Shortcuts and Focus](#shortcuts-and-focus)
     - [Live Activities](#live-activities)
     - [Apps that need their own update](#apps-that-need-their-own-update)
@@ -99,10 +98,6 @@ With about 240 apps, Thaw can't read the whole menu bar in time, so icons can go
 #### Siri and voice
 
 Siri doesn't run Thaw's actions when you ask by voice. The same actions work from Shortcuts and Spotlight.
-
-#### Clicks in Settings
-
-If switches in Settings stop responding, the window may be zoomed. Press ⌘0 to return to actual size. [#1244](https://github.com/thaw-app/Thaw/issues/1244), [#1265](https://github.com/thaw-app/Thaw/issues/1265)
 
 #### Shortcuts and Focus
 
@@ -401,7 +396,7 @@ Fix:
 4. Enable **Settings → Advanced → Diagnostics → Enable diagnostic logging**, reproduce the issue, and attach the log from **Reveal Logs in Finder**.
 5. Use the [bug report template](https://github.com/thaw-app/Thaw/issues/new/choose). Reports without enough detail to reproduce may be closed until more information is provided.
 6. Issues are English only. Machine translation (AI or any other tool) is accepted.
-7. Thaw is free and run by a small team with limited time, so reports with clear steps and logs are looked at first. Issues that lack the requested details, or get no reply after two follow-ups from us, are closed. Issues with no activity are marked stale after 10 days and closed after about 14, unless they are labelled `blocked`, `parked`, `help wanted` or `keep open`. A closed issue can be reopened with the missing details.
+7. Thaw is free and run by a small team with limited time, so reports with clear steps and logs are looked at first. Issues that lack the requested details, or get no reply after two follow-ups from us, are closed. Issues with no activity are marked stale after 14 days and closed after about 21, unless they are labelled `blocked`, `parked`, `help wanted` or `keep open`. A closed issue can be reopened with the missing details.
 
 If a reset looks like the answer, [Reset or uninstall](docs/RESET_AND_UNINSTALL.md) lists the options from smallest to largest.
 

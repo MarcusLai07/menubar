@@ -92,7 +92,16 @@ final class MenuBarItemManager {
 
     @ObservationIgnored var lastVisibleControlDiagnosticState: String?
     /// Holds the saved-order mirror while the bar settles after a wake, display, hiding or item change.
-    @ObservationIgnored let savedOrderMirrorGate = SavedOrderMirrorGate()
+    @ObservationIgnored lazy var savedOrderMirrorGate = SavedOrderMirrorGate(settling: barSettling)
+
+    /// Whether the bar is still settling. Restores and section-order saves wait for it, and this manager
+    /// supplies its samples and the work owed afterwards.
+    @ObservationIgnored let barSettling: BarSettling
+
+    init(barSettling: BarSettling = BarSettling()) {
+        self.barSettling = barSettling
+        barSettling.attach(makeSettlingHost())
+    }
 
     /// Whether Thaw manages no items at all.
     ///
@@ -283,31 +292,14 @@ final class MenuBarItemManager {
         }
     }
 
-    /// Timestamp of the most recent runtime-kit restriction reflow.
-    /// applySavedLayout is suppressed briefly afterward so a transient
-    /// post-reflow geometry pass is not mistaken for real layout drift.
-    var lastRestrictionChangeTimestamp: ContinuousClock.Instant?
-
-    /// How long to defer automatic visible-section reorders after a restriction reflow.
-    static let restrictionChangeLayoutSettleWindow: Duration = .seconds(10)
-
-    /// Deferred repair after a restriction reflow. Concealing one bundle
-    /// reshuffles the whole bar; visible-assigned neighbours from a multi-item
-    /// bundle can land in the overflow/parked band and never recover
-    /// because the layout-bar move cooldown blocks applySavedLayout.
-    var postRestrictionRepairTask: Task<Void, Never>?
+    /// When the repair after a restriction reflow runs. Visible neighbours of a concealed multi-item bundle
+    /// can land parked, and the move cooldown keeps applySavedLayout from putting them back.
+    @ObservationIgnored let restrictionRepairSchedule = PostRestrictionRepairSchedule()
 
     /// The pending retry of the saved-layout reconciler after a transient
     /// guard (the 5 s move cooldown, the 10 s restriction settle, an in-flight
     /// ⌘-drag) made applySavedLayout decline, and its bounded retry budget.
     private var deferredLayoutReconcile = DeferredLayoutReconcileSchedule()
-
-    /// Set while a post-restriction repair pass is executing.
-    var isRunningPostRestrictionRepair = false
-
-    /// A restriction change arrived while a pass was already running, so one
-    /// more pass is owed once the current one finishes.
-    var postRestrictionRepairNeedsRerun = false
 
     /// Which macOS 27 section-order drags failed lately. Without it,
     /// applySavedLayout re-detects the divergence every cache cycle and
@@ -389,7 +381,7 @@ final class MenuBarItemManager {
     /// isolation marker is needed.
     private var cacheTickCancellable: AnyCancellable?
 
-    @ObservationIgnored var isPurgingDepartedOwners = false
+    @ObservationIgnored var ownerPurge = OwnerPurgeState()
 
     /// Last menu-bar window-list read by the periodic cacheItemsIfNeeded cheap
     /// gate (macOS 27). While this is unchanged tick-to-tick the bar is stable,
@@ -433,51 +425,10 @@ final class MenuBarItemManager {
     var isRestoringItemOrder = false
     /// When isRestoringItemOrder was set (for timeout detection).
     var isRestoringItemOrderTimestamp: ContinuousClock.Instant?
-    /// True during the startup settling period, during which restore operations
-    /// and section-order saves are suppressed. This prevents cascading icon moves
-    /// when many apps launch at login (login item boot) or restart in quick succession
-    /// (e.g. app update checks). Cleared after a fixed delay, then one final
-    /// restore runs to enforce the user's saved layout.
-    var isInStartupSettling = false
     var didRunPositionStoreHygiene = false
-    /// Handle to the in-flight startup settling Task. Retained so that a
-    /// subsequent performSetup() call can cancel the previous settling period
-    /// before starting a new one, preventing multiple concurrent settling tasks.
-    var startupSettlingTask: Task<Void, Never>?
     /// Handle to the initial cache warm-up task. The first full cache can be
     /// expensive on dense menu bars, so it runs off the startup critical path.
     var initialCacheTask: Task<Void, Never>?
-    /// Absolute deadline for the current startup settling period. Stored so
-    /// that a re-entry of performSetup() (e.g. permission re-grant) can
-    /// preserve any remaining time from the original period rather than
-    /// resetting to a shorter delay based on current systemUptime.
-    var settlingDeadline: ContinuousClock.Instant?
-    /// Bundle IDs the current settling period is waiting on. Empty for a
-    /// preflight (count-stability) settling. Promoted to non-empty when
-    /// startSettlingPeriod is called with expectedBundleIDs after a real
-    /// relaunch wave; cancelSettlingPeriod refuses to tear down a promoted
-    /// settling so a concurrent no-op apply cannot clobber an in-flight
-    /// wait for relaunched apps to reattach.
-    var settlingExpectedBundleIDs = Set<String>()
-
-    /// How authoritative the current settling period is, so a preflight
-    /// cannot tear down a stronger settling already in flight.
-    enum SettlingKind {
-        /// The cold-boot wait from performSetup. Only another cold start or an
-        /// expected-set relaunch can replace it.
-        case cold
-        /// Suppresses restore while an applyOffset wave runs. The matching
-        /// no-op path can cancel it.
-        case preflight
-        /// Waits out a display change or app launch. A spacing preflight joins
-        /// it rather than replacing it, so a no-op apply cannot skip its
-        /// post-settle restore.
-        case event
-        /// Waits for specific relaunched bundle IDs to reattach.
-        case expectedSet
-    }
-
-    var settlingKind: SettlingKind?
     /// Persisted bundle identifiers explicitly placed in hidden section.
     var pinnedHiddenBundleIDs = Set<String>()
     /// Persisted bundle identifiers explicitly placed in always-hidden section.
@@ -504,8 +455,8 @@ final class MenuBarItemManager {
     /// Debounce for macOS 27 overflow rebalance (assignment backends skip legacy Phase 4).
     var lastOverflowRebalance: ContinuousClock.Instant?
 
-    /// Width the macOS 27 overflow budget gives up for a notch-covered control
-    /// item and for parked Visible items. See OverflowDeficits.
+    /// Width the macOS 27 overflow budget gives up for a notch-covered control item and for parked
+    /// Visible items. Forgotten while overflow is off, so toggling it clears a wrong one. See OverflowDeficits.
     var overflowDeficits = OverflowDeficits()
 
     /// The pending overflow rebalance: its in-flight task and the strongest
@@ -524,7 +475,7 @@ final class MenuBarItemManager {
     /// Whether the user has taken menu bar arrangement into their own hands (MenuBarArrangementMode.manual).
     /// Every automatic path reads this; the explicit Layout edit path reads arrangementForbidsMoves instead.
     var arrangementIsManual: Bool {
-        appState?.settings.advanced.menuBarArrangementMode == .manual
+        appState?.settings.layout.menuBarArrangementMode == .manual
     }
 
     /// Whether Manual refuses a move asked for by the current task: all but an explicit Layout edit.
@@ -570,6 +521,9 @@ final class MenuBarItemManager {
     /// cache tick re-mirrors the unchanged bar and contradicts it. Cleared
     /// after a reveal ordering pass runs with the authored order.
     var authoredVisibleOrderPendingPhysicalApply = false
+
+    /// Keeps the applied profile's Visible order as the saved one until the bar can show it.
+    var profileOrderHold: ProfileOrderHold?
 
     /// The Visible items that were live when the order was last mirrored, so
     /// the next mirror can tell an arrival from a ⌘-drag.
@@ -639,67 +593,7 @@ final class MenuBarItemManager {
         }
     }
 
-    /// Visible items that proved physically unrepairable after an assertion
-    /// reflow. Keeping them eligible makes every later restriction change pulse
-    /// the whole menu bar even though the synthetic move cannot succeed. Pairing
-    /// stable identity with the owning process keeps assertion-driven synthetic
-    /// ID churn from re-arming the loop, while naturally retrying after the app
-    /// relaunches with a new PID.
-    var postRestrictionUnrepairableItemIDs = Set<PostRestrictionRepairItemID>()
-
-    /// The visible-boundary repair's memory of each item: how many passes in a row
-    /// it failed, and whether the repair has given up on it for now. A suppression
-    /// clears when the item's owner quits, the display topology changes, its
-    /// cooldown passes, or on relaunch.
-    ///
-    /// A single failure is ordinary: a weight write needs a beat before
-    /// MenuBarAgent re-seats the item, and a display reflow can strand an item
-    /// once legitimately. An item that fails this many passes running is one
-    /// the ladder cannot place at all, and retrying it forever is what keeps
-    /// the repair pass, and the item cache and capture pipeline behind it,
-    /// awake on an otherwise idle machine.
-    var boundaryRepairBreaker = BoundaryRepairBreaker<PostRestrictionRepairItemID>()
-
-    /// Items whose persisted stranded verdict has already seeded this
-    /// session's suppression. Seeded once, so the cooldown and display-change
-    /// re-arms still apply afterwards.
-    var seededStrandedRepairItemIDs = Set<PostRestrictionRepairItemID>()
-
-    /// How long a suppression holds before the strand is re-armed. Long
-    /// enough that a structural blocker does not turn the repair pass into a
-    /// drag storm; short enough that a transient fight self-heals within a
-    /// minute of the fight ending.
-    var isBoundaryRepairDeclinedForWrappedMenu = false
-
-    /// Items the layout pane just moved into the visible section that still
-    /// owe a physical seat. MenuBarAgent re-allows a concealed item at the
-    /// slot it remembers, whatever the weight on file says, and while the
-    /// section is collapsed the boundary check cannot see the concealed
-    /// neighbours the item is standing among, so it reports the item as
-    /// placed and the mix only shows on the next reveal. The strand pass
-    /// drags these across the divider unconditionally.
-    var pendingPhysicalSeatIDs = Set<String>()
-
-    /// Consecutive failed passes before an item stops being repaired. Each
-    /// pass carries its own multi-attempt drag budget, so a third pass means
-    /// minutes of visible drags. A strand that two full passes cannot cross
-    /// has a structural blocker (a group pulling it back, or the store's
-    /// weights), and more drags will not change that.
-    static let boundaryRepairTripLimit = 2
-
-    /// Suppressions older than this are cleared on the next repair pass.
-    static let boundaryRepairSuppressionCooldown: Duration = .seconds(60)
-
-    /// The display the last repair pass ran against, so a topology change can
-    /// re-arm items that were only stranded by the old arrangement.
-    var lastBoundaryRepairDisplayID: CGDirectDisplayID?
-
-    /// Set when Thaw's own press is expected to flip the active display.
-    ///
-    /// Pressing an item that lives on another display activates that display,
-    /// so the display change that follows is ours, not the user switching
-    /// displays. Consumed once by the repair above.
-    var selfInflictedDisplayChangeUntil: ContinuousClock.Instant?
+    @ObservationIgnored let boundaryRepair = BoundaryRepairMemory()
 
     /// Mirrors a macOS 27 layout-bar drop into the legacy saved-order gate
     /// immediately. The AX window signature changes as the drop/reveal settles;
@@ -834,8 +728,7 @@ final class MenuBarItemManager {
         guard !arrangementIsManual,
               let controller = appState?.menuBarManager.sectionController
         else { return }
-        let identifiers = savedSectionOrder[sectionKey(for: .visible)] ?? []
-        guard identifiers.count > 1 else { return }
+        guard (savedSectionOrder[sectionKey(for: .visible)]?.count ?? 0) > 1 else { return }
         repairs.request(.arrivalOrderRestore, cause: .arrivalDisturbedOrder)
         authoredVisibleOrderPendingPhysicalApply = true
         authoredVisibleOrderApplyTask?.cancel()
@@ -851,6 +744,7 @@ final class MenuBarItemManager {
                 }
             }
             guard let hold = await repairs.enter(.arrivalOrderRestore) else { return }
+            guard let identifiers = ProfileOrderHold.arrivalRestoreOrder(saved: savedSectionOrder[sectionKey(for: .visible)], isApplyingLayout: isApplyingProfileLayout || isResettingLayout) else { return repairs.leave(hold) }
             MenuBarItemManager.diagLog.info(
                 "macOS 27: restoring recorded visible order after an arrival (\(identifiers.count) item(s))"
             )
@@ -1272,30 +1166,17 @@ final class MenuBarItemManager {
             }
         }
 
-        switch targetSection {
-        case .visible:
-            return .rightOfItem(controlItems.hidden)
-        case .hidden:
-            if configuration.isAlwaysHiddenSectionEnabled == true {
-                if let alwaysHidden = controlItems.alwaysHidden {
-                    return .rightOfItem(alwaysHidden)
-                } else {
-                    return .leftOfItem(controlItems.hidden)
-                }
-            } else {
-                return .leftOfItem(controlItems.hidden)
-            }
-        case .alwaysHidden:
-            if let alwaysHidden = controlItems.alwaysHidden {
-                return .leftOfItem(alwaysHidden)
-            } else {
-                return .leftOfItem(controlItems.hidden)
-            }
-        }
+        return SectionTransitionDestination.destination(
+            for: targetSection,
+            after: nil,
+            hiddenDivider: controlItems.hidden,
+            alwaysHiddenDivider: controlItems.alwaysHidden,
+            alwaysHiddenEnabled: configuration.isAlwaysHiddenSectionEnabled == true
+        )
     }
 
     private func persistedNewItemsAnchorIdentifier(for item: MenuBarItem) -> String {
-        MenuBarItemTag.canonicalPersistentIdentifier(item.uniqueIdentifier)
+        item.canonicalIdentifier
     }
 
     private func resolvedNewItemsAnchorIndex(
@@ -1436,7 +1317,7 @@ final class MenuBarItemManager {
         // that conflicts with the next, producing the "icon parade" effect.
         // After the settling period ends, one final cacheItemsRegardless() enforces the
         // user's saved layout against whatever macOS placed items.
-        startSettlingPeriod(reason: "performSetup")
+        barSettling.note(.thawLaunched)
         MenuBarItemManager.diagLog.debug("performSetup: MenuBarItemManager setup complete")
     }
 
@@ -1454,35 +1335,18 @@ final class MenuBarItemManager {
         //
         // Debounced because a multi-step edit (materialize, then rename) lands
         // as several mutations, and each re-order costs a plist write plus an
-        // agent re-sort. MenuBarItemGroupManager is @Observable; an
-        // Observations task dedupes and skips the initial element, then feeds
-        // a subject so the Combine debounce keeps its semantics.
-        let groupSetChangeSubject = PassthroughSubject<Void, Never>()
+        // agent re-sort. Each run is spawned rather than awaited so a later
+        // edit queues for the repair lane at user priority straight away.
         let groupOrderTask = Task { @MainActor [weak self, itemGroupManager] in
             let changes = Observations { itemGroupManager.groupSet }
-            var previous: MenuBarItemGroupSet?
-            var isFirst = true
-            for await groupSet in changes {
+            for await _ in changes.removeDuplicates().dropFirst().debounce(for: .milliseconds(250)) {
                 guard self != nil else { return }
-                defer { isFirst = false }
-                guard !isFirst, groupSet != previous else {
-                    previous = groupSet
-                    continue
-                }
-                previous = groupSet
-                groupSetChangeSubject.send(())
-            }
-        }
-        AnyCancellable { groupOrderTask.cancel() }
-            .store(in: &registered)
-        groupSetChangeSubject
-            .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
-            .sink { [weak self] _ in
-                guard let self else { return }
                 Task { @MainActor [weak self] in
                     await self?.applyGroupOrderToLiveSections()
                 }
             }
+        }
+        AnyCancellable { groupOrderTask.cancel() }
             .store(in: &registered)
 
         // When any app launches, refresh the cache to detect new menu bar items
@@ -1511,7 +1375,7 @@ final class MenuBarItemManager {
                 // (an in-app update, say), and its status item is about to
                 // re-register and churn the bar. Settle on its bundle ID so the
                 // move pass (applyProfileLayout waits on
-                // waitForStartupSettlingToEnd) holds off until the item
+                // barSettling.settled()) holds off until the item
                 // re-pairs; otherwise the bulk apply runs on the transient
                 // layout and sweeps hidden items into Visible. Settling ends as
                 // soon as the bundle ID reappears with a resolved PID. Apps with
@@ -1519,11 +1383,7 @@ final class MenuBarItemManager {
                 if let launchedBundleID,
                    MenuBarItemManager.tracksMenuBarItem(bundleID: launchedBundleID, in: self.knownItemIdentifiers)
                 {
-                    self.startSettlingPeriod(
-                        reason: "appLaunch",
-                        expectedBundleIDs: [launchedBundleID],
-                        maxDuration: .seconds(8)
-                    )
+                    self.barSettling.note(.appLaunched(bundleID: launchedBundleID))
                 }
                 Task { [weak self] in
                     await self?.cacheItemsRegardless()
@@ -1623,7 +1483,7 @@ final class MenuBarItemManager {
                     // arrived (macOS 27 does not reliably post it) must still
                     // leave the cache, and the window-list gate below never
                     // sees an AX-only status item withdraw.
-                    await self.purgeDepartedOwners()
+                    await self.purgeDepartedOwnersWhenDue()
                     await self.cacheItemsIfNeeded()
                 }
             }

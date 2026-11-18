@@ -35,7 +35,7 @@ extension MenuBarItemManager {
     /// Compares one settled inventory with the apps that hosted items last
     /// session, and publishes the ones still missing.
     func noteUnseenMenuBarHosts(in cache: ItemCache, running: RunningApplicationSnapshot) {
-        guard !isInStartupSettling, !areControlItemsMissing else { return }
+        guard !barSettling.isSettling, !areControlItemsMissing else { return }
         let key = UnseenMenuBarHosts.defaultsKey
         let defaults = UserDefaults.standard
         var tracker = unseenHosts
@@ -43,7 +43,7 @@ extension MenuBarItemManager {
 
         let ourBundleID = Bundle.main.bundleIdentifier ?? ""
         func isTracked(_ bundle: String) -> Bool {
-            !bundle.hasPrefix("com.apple.") && !bundle.hasPrefix(ourBundleID)
+            !SharedConstants.isAppleBundleIdentifier(bundle) && !bundle.hasPrefix(ourBundleID)
         }
         let bundlesByPID = running.bundleIdentifiersByPID
         let seen = Set(cache.managedItems.compactMap { item in
@@ -202,10 +202,9 @@ extension MenuBarItemManager {
         var removed: [String] = []
         savedSectionOrder = savedSectionOrder.mapValues { identifiers in
             identifiers.filter { identifier in
-                guard let separator = identifier.firstIndex(of: ":") else {
+                guard let title = MenuBarItemTag.persistentIdentifierParts(identifier)?.title else {
                     return true
                 }
-                let title = identifier[identifier.index(after: separator)...]
                 if title.contains(/^_NS:\d+$/) {
                     removed.append(identifier)
                     return false

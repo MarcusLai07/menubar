@@ -12,7 +12,7 @@ import PlatformRuntimeKit
 // MARK: - Stand-in
 
 /// A Thaw-owned status item that takes the place of an Apple menu extra Thaw
-/// has removed natively.
+/// has removed natively, or, for the Space indicator, adds one macOS lacks.
 ///
 /// Each runs from its own bundle in Contents/Library/Extras because macOS 27
 /// conceals per bundle; inside Thaw it could not be hidden apart from Thaw.
@@ -24,6 +24,7 @@ enum SystemExtraStandIn: String, CaseIterable {
     case nowPlaying = "nowplaying"
     case userSwitcher = "user"
     case textInput = "textinput"
+    case space
 
     init(_ item: SystemExtraItem) {
         switch item {
@@ -47,6 +48,7 @@ enum SystemExtraStandIn: String, CaseIterable {
         case .nowPlaying: "Thaw.Extra.NowPlaying"
         case .userSwitcher: "Thaw.Extra.UserSwitcher"
         case .textInput: "Thaw.Extra.TextInput"
+        case .space: "Thaw.Extra.Space"
         }
     }
 
@@ -64,6 +66,7 @@ enum SystemExtraStandIn: String, CaseIterable {
         case .nowPlaying: "\(ExtraHelperNames.prefix) Now Playing"
         case .userSwitcher: "\(ExtraHelperNames.prefix) User Switcher"
         case .textInput: "\(ExtraHelperNames.prefix) Text Input"
+        case .space: "\(ExtraHelperNames.prefix) Space"
         }
     }
 
@@ -94,15 +97,17 @@ enum SystemExtraStandIn: String, CaseIterable {
 
 // MARK: - Visibility
 
-/// Hides Thaw's extra bundles itself: Control Center's app list may have no record of them.
-/// Must match ExtraVisibilityChannel in ThawExtraHelper.
+/// Hides Thaw's extra and module bundles itself: Control Center's app list may have no record of
+/// them, and native hiding never switches off a bundle under Thaw's own identifier.
+/// Must match ExtraVisibilityChannel in ThawExtraHelper and WidgetVisibility in the Widgets module.
 @MainActor
 enum ExtraVisibilityChannel {
     private static let log = DiagLog(category: "SystemExtraStandIn")
     private static var lastHidden: Set<String>?
 
     static func ownsBundle(_ bundleID: String) -> Bool {
-        bundleID.hasPrefix("\(ThawMenuBarIdentity.bundleIdentifier).extra.")
+        let own = ThawMenuBarIdentity.bundleIdentifier
+        return bundleID.hasPrefix("\(own).extra.") || bundleID.hasPrefix("\(own).module.")
     }
 
     /// Bundles native hiding must not switch off in the system's Menu Bar list: the extras, which are
@@ -225,9 +230,18 @@ final class SystemExtraStandInLauncher: SystemExtraReplacementProviding {
     private static let restartWindow: Duration = .seconds(30)
     private static let restartQuitTimeout: Duration = .seconds(3)
     private let system: StandInSystem
+    /// The clock the restart window and the quit wait are measured on; tests pass one that only moves when they say.
+    private let now: () -> ContinuousClock.Instant
+    private let sleep: (Duration) async -> Void
 
-    init(system: StandInSystem = StandInSystem()) {
+    init(
+        system: StandInSystem = StandInSystem(),
+        now: @escaping () -> ContinuousClock.Instant = { .now },
+        sleep: @escaping (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+    ) {
         self.system = system
+        self.now = now
+        self.sleep = sleep
     }
 
     func publish(item: SystemExtraItem, canonicalIdentifier: String, section: MenuBarSectionName) async throws {
@@ -250,10 +264,17 @@ final class SystemExtraStandInLauncher: SystemExtraReplacementProviding {
         wanted.insert(standIn)
         place(standIn, after: original, in: section)
         try await open(standIn)
+        // Turned off while it started: open quit it, so nothing should listen for it.
+        if standIn == .textInput, wanted.contains(standIn) {
+            CharacterViewerRelay.shared.start()
+        }
         log.info("launched \(standIn.rawValue) stand-in in \(section.rawValue)")
     }
 
     func stop(_ standIn: SystemExtraStandIn) {
+        if standIn == .textInput {
+            CharacterViewerRelay.shared.stop()
+        }
         wanted.remove(standIn)
         placed.remove(standIn)
         watched[standIn]?.stopWatching()
@@ -270,9 +291,9 @@ final class SystemExtraStandInLauncher: SystemExtraReplacementProviding {
             entry.stopWatching()
             watched[standIn] = nil
             entry.app.terminate()
-            let deadline = ContinuousClock.now + Self.restartQuitTimeout
-            while !entry.app.isTerminated, ContinuousClock.now < deadline {
-                try? await Task.sleep(for: .milliseconds(50))
+            let deadline = now() + Self.restartQuitTimeout
+            while !entry.app.isTerminated, now() < deadline {
+                await sleep(.milliseconds(50))
             }
             if !entry.app.isTerminated {
                 entry.app.forceTerminate()
@@ -324,13 +345,13 @@ final class SystemExtraStandInLauncher: SystemExtraReplacementProviding {
         guard let entry = watched[standIn], entry.app.processIdentifier == pid else { return }
         entry.stopWatching()
         watched[standIn] = nil
-        let now = ContinuousClock.now
-        let recent = (restarts[standIn] ?? []).filter { $0.duration(to: now) < Self.restartWindow }
+        let exitedAt = now()
+        let recent = (restarts[standIn] ?? []).filter { $0.duration(to: exitedAt) < Self.restartWindow }
         guard recent.count < Self.restartLimit else {
             log.error("\(standIn.rawValue) stand-in keeps exiting; not starting it again")
             return
         }
-        restarts[standIn] = recent + [now]
+        restarts[standIn] = recent + [exitedAt]
         log.info("\(standIn.rawValue) stand-in (pid \(pid)) exited; starting it again")
         Task { [weak self] in
             do {

@@ -51,6 +51,21 @@ struct DisplaySettingsManagerTests {
         #expect(manager.lastPersistenceFailure == nil)
     }
 
+    @Test("Always-show inputs report the saved configurations and the wide-display rule, and follow the rule")
+    func alwaysShowInputsFollowTheRule() throws {
+        let config = DisplayThawBarConfiguration.defaultConfiguration.withUseThawBar(true)
+        let manager = try makeManager(configurations: [Self.uuid: config])
+        manager.wideDisplayRule.isEnabled = true
+        manager.wideDisplayRule.minimumWidth = 3000
+
+        #expect(manager.alwaysShowInputs == .init(
+            configurations: [Self.uuid: config], isWideRuleEnabled: true, wideRuleMinimumWidth: 3000
+        ))
+
+        manager.wideDisplayRule.minimumWidth = 2560
+        #expect(manager.alwaysShowInputs.wideRuleMinimumWidth == 2560)
+    }
+
     @Test("Stored values that cannot be decoded are ignored")
     func ignoresGarbage() {
         Defaults.set(Data("x".utf8), forKey: .displayThawBarConfigurations)
@@ -278,11 +293,14 @@ struct DisplayThawBarConfigurationTests {
         #expect(wild.thawBarItemScale == ThawBarItemSize.minimumScale)
     }
 
-    @Test("Encoding keeps the Ice-era keys")
+    @Test("Encoding keeps the Ice-era and Thaw 2 keys")
     func encodedKeys() throws {
         let data = try JSONEncoder().encode(DisplayThawBarConfiguration.defaultConfiguration)
         let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        #expect(Set(object.keys) == ["useIceBar", "iceBarLocation", "alwaysShowHiddenItems", "iceBarLayout", "gridColumns", "itemSpacingOffset", "thawBarItemScale"])
+        #expect(Set(object.keys) == [
+            "useIceBar", "iceBarLocation", "alwaysShowHiddenItems", "iceBarLayout", "gridColumns",
+            "itemSpacingOffset", "thawBarItemScale", "useThawBarForAlwaysHidden",
+        ])
     }
 
     @Test("Configurations built for connected screens cover each one with the chosen location")

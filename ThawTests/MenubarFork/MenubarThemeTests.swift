@@ -36,7 +36,7 @@ struct MenubarThemeTests {
                 let colours = tokens.bar + [tokens.accent, tokens.tile] + [tokens.border, tokens.text].compactMap(\.self)
                 #expect(colours.allSatisfy { MenubarThemeColor.color($0) != nil }, "\(theme.name)")
             }
-            #expect(theme.glass == nil || MenubarThemeMapping.glassStyle(named: theme.glass) != nil)
+            #expect(theme.glass == nil || MenubarThemeMapping.glassFinish(named: theme.glass) != nil)
         }
     }
 
@@ -65,10 +65,24 @@ struct MenubarThemeTests {
         #expect(gradient.tintGradient.stops.map(\.location) == [0, 1])
         #expect(!gradient.hasBorder, "A theme without a border turns it off")
 
-        let glass = MenubarThemeMapping.applying(nord.dark, glass: .liquid, to: base)
+        let liquid = try #require(MenubarThemeMapping.glassFinish(named: "liquid"))
+        let glass = MenubarThemeMapping.applying(nord.dark, glass: liquid, to: base)
         #expect(glass.tintKind == .glass)
-        #expect(glass.tintGlassStyle == .liquid)
+        #expect(glass.tintGlassFinish == liquid)
         #expect(glass.hasShadow == base.hasShadow, "Settings a theme doesn't name are kept")
+    }
+
+    @Test("Theme files name glass finishes, read as Thaw reads its older styles")
+    func glassNames() throws {
+        let liquid = try #require(MenubarThemeMapping.glassFinish(named: "liquid"))
+        #expect(liquid.style == .regular && liquid.isTinted, "Liquid Glass is tinted plain glass since Thaw beta 7")
+        #expect(MenubarThemeMapping.glassFinish(named: "clear")?.usesTint == false, "Clear became plain glass")
+        #expect(MenubarThemeMapping.glassName(of: liquid) == "liquid")
+        for name in ["regular", "dynamic", "edge", "sheer", "dim", "invert"] {
+            let finish = try #require(MenubarThemeMapping.glassFinish(named: name))
+            #expect(MenubarThemeMapping.glassName(of: finish) == name)
+        }
+        #expect(MenubarThemeMapping.glassFinish(named: "frosted") == nil)
     }
 
     @Test("Saving the look gives back the theme that made it")

@@ -5,6 +5,8 @@
 //  Copyright (Thaw) © 2026 Toni Förster
 //  Licensed under the GNU GPLv3
 
+import ThawUI
+
 nonisolated enum HotkeyAction: String, Codable, CaseIterable {
     // MARK: Menu Bar Sections
 
@@ -18,9 +20,8 @@ nonisolated enum HotkeyAction: String, Codable, CaseIterable {
 
     // MARK: Menu Bar Items
 
-    /// Summons the search panel, in whichever face
-    /// AdvancedSettings.menuBarSearchPresentation asks for. The item palettes
-    /// are modes of this panel, so this is the only way in.
+    /// Summons the search panel, in the layout
+    /// VisibilitySettings.menuBarSearchPresentation asks for.
     case searchMenuBarItems = "SearchMenuBarItems"
 
     /// Puts a letter under every item on the menu bar; typing one opens that
@@ -63,8 +64,7 @@ nonisolated enum HotkeyAction: String, Codable, CaseIterable {
             }
         case .toggleAlwaysHiddenSection:
             guard
-                let section = appState.menuBarManager.section(withName: .alwaysHidden),
-                section.isEnabled
+                let section = appState.menuBarManager.section(withName: .alwaysHidden), section.isEnabled
             else {
                 return
             }
@@ -99,20 +99,9 @@ nonisolated enum HotkeyAction: String, Codable, CaseIterable {
         case .enableThawBar:
             appState.settings.displaySettings.toggleThawBarForActiveDisplay()
         case .toggleApplicationMenus:
-            appState.menuBarManager.toggleApplicationMenus()
+            appState.menuBarManager.applicationMenuHider.toggleApplicationMenus()
         case .toggleAutoRehide:
-            let general = appState.settings.general
-            general.autoRehide.toggle()
-            // The toggle has no visible effect until the next reveal, so
-            // confirm the new state with a notification.
-            appState.userNotificationManager.requestAuthorization()
-            appState.userNotificationManager.addRequest(
-                with: .hotkeyToggleFeedback,
-                title: general.autoRehide
-                    ? String(localized: "Automatic rehiding is on")
-                    : String(localized: "Automatic rehiding is off"),
-                body: ""
-            )
+            toggleRehiding(appState: appState)
         case .toggleZenMode:
             guard appState.menuBarManager.toggleZenMode() else {
                 return
@@ -147,5 +136,26 @@ nonisolated enum HotkeyAction: String, Codable, CaseIterable {
             // Handled externally by MenuBarManager's per-item registration.
             break
         }
+    }
+
+    /// Switches "Hide items again" between Never and the last other choice,
+    /// which Never keeps stored.
+    @MainActor
+    private func toggleRehiding(appState: AppState) {
+        let visibility = appState.settings.visibility
+        visibility.autoRehide.toggle()
+        let choice = SimpleRehideChoice(
+            autoRehide: visibility.autoRehide,
+            strategy: visibility.rehideStrategy,
+            interval: visibility.rehideInterval
+        )
+        // The toggle has no visible effect until the next reveal, so
+        // confirm the new state with a notification.
+        appState.userNotificationManager.requestAuthorization()
+        appState.userNotificationManager.addRequest(
+            with: .hotkeyToggleFeedback,
+            title: choice.summaryLine,
+            body: ""
+        )
     }
 }

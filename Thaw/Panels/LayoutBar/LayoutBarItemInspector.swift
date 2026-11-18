@@ -184,7 +184,7 @@ struct LayoutBarItemInspector: View {
     /// Share the menu's alert-reveal setter; other actions remain in the full menu.
     private var actions: some View {
         VStack(alignment: .leading, spacing: ThawSpacing.base) {
-            Toggle("Reveal when its icon changes", isOn: $revealsOnIconChange)
+            Toggle("Show when its icon changes", isOn: $revealsOnIconChange)
                 .font(ThawType.body)
                 .onChange(of: revealsOnIconChange) { _, isOn in
                     MenuBarItemAlertReveals.setEnabled(isOn, for: item.tag.tagIdentifier)
@@ -236,12 +236,8 @@ struct LayoutBarItemInspector: View {
     }
 
     private func commitName() {
-        var item = item
         let trimmed = draftName.trimmingCharacters(in: .whitespaces)
         // Empty or whitespace-only names remove the entry, matching the revert button.
-        guard item.customName != (trimmed.isEmpty ? nil : trimmed) else {
-            return
-        }
-        item.customName = trimmed.isEmpty ? nil : trimmed
+        LayoutEditUndo.rename(item, to: trimmed.isEmpty ? nil : trimmed, undoManager: appState.layoutUndo)
     }
 }

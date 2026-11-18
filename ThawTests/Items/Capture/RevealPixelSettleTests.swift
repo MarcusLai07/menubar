@@ -16,24 +16,24 @@ import ThawCapture
 struct RevealPixelSettleTests {
     /// Answers each read from a script, repeating its last entry.
     private final class Script {
-        var reads: [[Data]?]
+        var reads: [[Data?]?]
         var count = 0
-        init(_ reads: [[Data]?]) {
+        init(_ reads: [[Data?]?]) {
             self.reads = reads
         }
 
-        func next() -> [Data]? {
+        func next() -> [Data?]? {
             defer { count += 1 }
             return reads[min(count, reads.count - 1)]
         }
     }
 
-    private func wait(_ script: Script, budget: Duration = .seconds(3600)) async -> Bool {
-        await MenuBarItemImageCache.waitForSettledPixels(
+    private func wait(_ script: Script, budget: Duration = .seconds(3600)) async -> RevealCaptureSession.PixelSettle {
+        await RevealCaptureSession.waitForSettledPixels(
             minimumSettle: .zero,
             interval: .zero,
             budget: budget,
-            sleep: { _ in await Task.yield() },
+            clock: .init(sleep: { _ in await Task.yield() }),
             read: { script.next() }
         )
     }
@@ -42,7 +42,7 @@ struct RevealPixelSettleTests {
     func waitsOutASlide() async {
         let a = Data([1]), b = Data([2]), c = Data([3])
         let script = Script([[a], [b], [c], [c], [c], [a]])
-        #expect(await wait(script))
+        #expect(await wait(script) == .settled)
         #expect(script.count == 5)
     }
 
@@ -50,21 +50,29 @@ struct RevealPixelSettleTests {
     func briefPauseIsNotSettled() async {
         let a = Data([1]), b = Data([2])
         let script = Script([[a], [a], [b], [b], [b]])
-        #expect(await wait(script))
+        #expect(await wait(script) == .settled)
         #expect(script.count == 5)
     }
 
-    @Test("A bar that can't be read ends the wait")
+    @Test("A bar that can't be read ends the wait, and shows nothing held still")
     func unreadableBarEndsTheWait() async {
         let script = Script([nil])
-        #expect(await wait(script))
+        #expect(await wait(script) == .unread)
         #expect(script.count == 1)
+    }
+
+    @Test("A bar that stops being readable partway shows nothing held still")
+    func barUnreadableLaterIsUnread() async {
+        let a = Data([1])
+        let script = Script([[a], nil])
+        #expect(await wait(script) == .unread)
+        #expect(script.count == 2)
     }
 
     @Test("With the default sleep, an icon that keeps changing still runs out the budget")
     func realClockBudget() async {
         var value: UInt8 = 0
-        let settled = await MenuBarItemImageCache.waitForSettledPixels(
+        let settled = await RevealCaptureSession.waitForSettledPixels(
             minimumSettle: .zero,
             interval: .milliseconds(1),
             budget: .milliseconds(5),
@@ -73,40 +81,40 @@ struct RevealPixelSettleTests {
                 return [Data([value])]
             }
         )
-        #expect(!settled)
+        #expect(settled != .settled)
     }
 
     @Test("An icon that never stops changing runs out the budget")
     func constantChangeHitsTheBudget() async {
         var value: UInt8 = 0
-        let settled = await MenuBarItemImageCache.waitForSettledPixels(
+        let settled = await RevealCaptureSession.waitForSettledPixels(
             minimumSettle: .zero,
             interval: .zero,
             budget: .milliseconds(20),
-            sleep: { _ in await Task.yield() },
+            clock: .init(sleep: { _ in await Task.yield() }),
             read: {
                 value &+= 1
                 return [Data([value])]
             }
         )
-        #expect(!settled)
+        #expect(settled != .settled)
     }
 
-    /// The read outlasts the time limit, so only a wait bounded by its budget returns at all.
-    /// No wall-clock check: a stalled runner can't fail it.
-    @Test("A read slower than the budget doesn't count, and doesn't hold the wait", .timeLimit(.minutes(1)))
+    /// The read stays suspended until the test opens the gate, which it does only after the wait
+    /// returns. No wall-clock check: a stalled runner can't fail it.
+    @Test("A read slower than the budget doesn't count, and doesn't hold the wait")
     func slowReadEndsAtTheBudget() async {
-        let settled = await MenuBarItemImageCache.waitForSettledPixels(
+        let gate = ReadGate()
+        let settled = await RevealCaptureSession.waitForSettledPixels(
             minimumSettle: .zero,
             interval: .zero,
             budget: .milliseconds(20),
-            sleep: { _ in await Task.yield() },
-            read: {
-                try? await Task.sleep(for: .seconds(3600))
-                return [Data([1])]
-            }
+            clock: .init(sleep: { _ in await Task.yield() }),
+            read: { await gate.read() }
         )
-        #expect(!settled)
+        #expect(settled == .unread, "The only read never arrived")
+        #expect(!gate.finished, "the wait returned while the read was still suspended")
+        gate.open()
     }
 
     @Test("The fingerprint sees a glyph move inside its frame, and ignores the rest of the bar")
@@ -115,14 +123,14 @@ struct RevealPixelSettleTests {
         let inPlace = try capture(inkAtX: 12)
         let sameAgain = try capture(inkAtX: 12)
         let moved = try capture(inkAtX: 14)
-        #expect(MenuBarItemImageCache.pixelFingerprint(of: [frame], in: inPlace)
-            == MenuBarItemImageCache.pixelFingerprint(of: [frame], in: sameAgain))
-        #expect(MenuBarItemImageCache.pixelFingerprint(of: [frame], in: inPlace)
-            != MenuBarItemImageCache.pixelFingerprint(of: [frame], in: moved))
+        #expect(RevealCaptureSession.pixelFingerprint(of: [frame], in: inPlace)
+            == RevealCaptureSession.pixelFingerprint(of: [frame], in: sameAgain))
+        #expect(RevealCaptureSession.pixelFingerprint(of: [frame], in: inPlace)
+            != RevealCaptureSession.pixelFingerprint(of: [frame], in: moved))
 
         let elsewhere = try capture(inkAtX: 12, extraInkAtX: 30)
-        #expect(MenuBarItemImageCache.pixelFingerprint(of: [frame], in: inPlace)
-            == MenuBarItemImageCache.pixelFingerprint(of: [frame], in: elsewhere))
+        #expect(RevealCaptureSession.pixelFingerprint(of: [frame], in: inPlace)
+            == RevealCaptureSession.pixelFingerprint(of: [frame], in: elsewhere))
     }
 
     @Test("A tag counts as captured across a window ID change")
@@ -132,6 +140,29 @@ struct RevealPixelSettleTests {
         #expect(MenuBarItemImageCache.isTag(tag, in: [tag]))
         #expect(MenuBarItemImageCache.isTag(rebuilt, in: [tag]))
         #expect(!MenuBarItemImageCache.isTag(rebuilt, in: []))
+    }
+
+    /// A read that suspends until the gate opens. Opening it before the read starts lets the read
+    /// return at once, so no task is left suspended after the test.
+    @MainActor
+    private final class ReadGate {
+        private(set) var finished = false
+        private var isOpen = false
+        private var waiting: CheckedContinuation<Void, Never>?
+
+        func read() async -> [Data]? {
+            if !isOpen {
+                await withCheckedContinuation { waiting = $0 }
+            }
+            finished = true
+            return [Data([1])]
+        }
+
+        func open() {
+            isOpen = true
+            waiting?.resume()
+            waiting = nil
+        }
     }
 
     private func capture(inkAtX x: Int, extraInkAtX extra: Int? = nil) throws -> ScreenCapture.MenuBarHostingCapture {

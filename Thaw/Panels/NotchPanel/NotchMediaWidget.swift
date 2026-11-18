@@ -55,14 +55,14 @@ final class NotchMediaWidget: NotchWidget {
     }
 
     func matches(_ item: MenuBarItem) -> Bool {
-        guard case let .string(bundleID) = item.tag.namespace else {
+        guard let bundleID = item.tag.namespace.bundleIdentifier else {
             return false
         }
         return Self.supportedApps[bundleID] != nil
     }
 
     func prepare(for item: MenuBarItem) {
-        guard case let .string(bundleID) = item.tag.namespace else {
+        guard let bundleID = item.tag.namespace.bundleIdentifier else {
             player = nil
             return
         }
@@ -97,7 +97,7 @@ final class NotchMediaWidget: NotchWidget {
         let widget: NotchMediaWidget
 
         var body: some View {
-            VStack(spacing: 8) {
+            VStack(spacing: ThawSpacing.base) {
                 VStack(spacing: 1) {
                     Text(widget.trackTitle ?? "Nothing Playing")
                         .font(ThawType.body.weight(.semibold))
@@ -118,7 +118,7 @@ final class NotchMediaWidget: NotchWidget {
                     transportButton("forward.fill", label: "Next Track") { widget.command(.nextTrack) }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, ThawSpacing.gutter)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
 

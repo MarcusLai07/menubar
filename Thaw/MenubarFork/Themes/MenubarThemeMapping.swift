@@ -12,32 +12,41 @@ import ThawUI
 /// colours. A theme is written into them as a copy, and read back out of
 /// them to save the look as a theme.
 nonisolated enum MenubarThemeMapping {
-    private static let glassStyles: [(name: String, style: MenuBarGlassStyle)] = [
-        ("regular", .regular), ("clear", .clear), ("liquid", .liquid), ("dynamic", .dynamic),
+    /// A theme file's glass names and the finishes they stand for. The first
+    /// name for a finish is the one a saved theme gets. "clear" is read as plain
+    /// glass, as Thaw reads the Clear style it dropped in beta 7.
+    private static let glassFinishes: [(name: String, finish: MenuBarGlassFinish)] = [
+        ("regular", MenuBarGlassFinish(style: .regular, isTinted: false)),
+        ("liquid", MenuBarGlassFinish(style: .regular, isTinted: true)),
+        ("dynamic", MenuBarGlassFinish(style: .dynamic, isTinted: true)),
+        ("edge", MenuBarGlassFinish(style: .edge, isTinted: false)),
+        ("sheer", MenuBarGlassFinish(style: .sheer, isTinted: false)),
+        ("dim", MenuBarGlassFinish(style: .dim, isTinted: false)),
+        ("invert", MenuBarGlassFinish(style: .solid, isTinted: false)),
+        ("clear", MenuBarGlassFinish(style: .regular, isTinted: false)),
     ]
 
-    static func glassStyle(named name: String?) -> MenuBarGlassStyle? {
-        glassStyles.first { $0.name == name }?.style
+    static func glassFinish(named name: String?) -> MenuBarGlassFinish? {
+        glassFinishes.first { $0.name == name }?.finish
     }
 
-    static func glassName(of style: MenuBarGlassStyle) -> String? {
-        glassStyles.first { $0.style == style }?.name
+    static func glassName(of finish: MenuBarGlassFinish) -> String? {
+        glassFinishes.first { $0.finish.style == finish.style && $0.finish.usesTint == finish.usesTint }?.name
     }
 
     /// partial with the theme's bar tint and border. Everything else, such as
     /// the shape and shadow, stays as the person set it.
     static func applying(
         _ tokens: MenubarThemeTokens,
-        glass: MenuBarGlassStyle?,
+        glass: MenuBarGlassFinish?,
         to partial: MenuBarAppearancePartialConfiguration
     ) -> MenuBarAppearancePartialConfiguration {
         var result = partial
         let colors = tokens.bar.compactMap(MenubarThemeColor.color)
         if let glass {
             result.tintKind = .glass
-            result.tintGlassStyle = glass
+            result.tintGlassFinish = glass
             result.tintGlassIsColored = true
-            result.tintGlassFollowsSystem = false
         } else if colors.count > 1 {
             result.tintKind = .gradient
             result.tintGradient = ThawGradient(
@@ -94,7 +103,7 @@ nonisolated enum MenubarThemeMapping {
         let light = configuration.lightModeConfiguration
         return MenubarTheme(
             name: name,
-            glass: light.tintKind == .glass ? glassName(of: light.tintGlassStyle) : nil,
+            glass: light.tintKind == .glass ? glassName(of: light.tintGlassFinish) : nil,
             light: tokens(from: light, colors: colors, isDark: false),
             dark: tokens(from: configuration.darkModeConfiguration, colors: colors, isDark: true)
         )

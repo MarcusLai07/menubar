@@ -5,7 +5,9 @@
 //  Copyright (Thaw) © 2026 Toni Förster
 //  Licensed under the GNU GPLv3
 
+import CoreGraphics
 import Foundation
+import MenuBarModel
 
 extension MenuBarItemManager {
     /// Manual arrangement turns the pass off, except to re-lay a stranded
@@ -20,7 +22,8 @@ extension MenuBarItemManager {
     /// normalization pass checks.
     func structuralNormalizationSituation() -> WriteHold.Situation {
         var situation = WriteHold.Situation()
-        situation.startupSettling = isInStartupSettling
+        let barHolds = barSettling.holds(for: .structuralPass)
+        situation.startupSettling = barHolds.contains(.settling)
         situation.circuitBreakerOpen = moveCircuitBreaker.isOpen
         situation.notificationCenterSuspended = isNotificationCenterLayoutSuspended
         situation.userDragging = appState?.isDraggingMenuBarItem ?? false
@@ -28,7 +31,17 @@ extension MenuBarItemManager {
         situation.membershipReadPending = manualMembershipTask != nil
         situation.layoutPublicationStale = !layoutPublication.canPublish(generation: layoutPublication.generation)
         situation.sectionRevealed = appState?.menuBarManager.sectionController.revealedSection != nil
-        situation.revealTransitionActive = appState?.menuBarManager.isRevealHideTransitionActive ?? false
+        situation.revealTransitionActive = barHolds.contains(.revealTransition)
+        let barDisplayID = Bridging.activeMenuBarDisplayID
+        situation.barOnUncachedDisplay = itemDisplayID.map { $0 != barDisplayID } ?? false
+        situation.barReadIncomplete = !cacheCycleState.lastRead.isComplete
         return situation
+    }
+
+    /// Kicks a full read of the bar when the deferred pass can't get a current
+    /// cache on its own; see StructuralNormalizationHolds.needsFreshRead.
+    func refreshBarForRetry(_ situation: WriteHold.Situation) {
+        guard StructuralNormalizationHolds.needsFreshRead(situation) else { return }
+        Task { await cacheItemsRegardless() }
     }
 }

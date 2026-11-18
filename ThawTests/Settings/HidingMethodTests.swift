@@ -36,7 +36,7 @@ struct HidingMethodTests {
     @Test("The Apple-items switch reads what each method needs", .scratchDefaults, arguments: HidingMethod.allCases)
     func appleItemsSwitchFollowsTheMethod(method: HidingMethod) {
         withPrivateSettingsChangeCenter {
-            let settings = AdvancedSettings()
+            let settings = LayoutSettings()
             settings.enableNativeAppHiding = method.usesNativeAppHiding
             #expect(settings.enableExperimentalSystemItemHiding == method.hidesAppleItems)
         }
@@ -50,9 +50,9 @@ struct HidingMethodTests {
         #expect(Set(methods.map { "\($0.explanation)" }).count == methods.count)
     }
 
-    @Test("Each explanation is two lines: what it does, then what it costs", arguments: HidingMethod.allCases)
-    func explanationHasTwoLines(method: HidingMethod) {
+    @Test("Each explanation is one line, with the costs left to the limitations popover", arguments: HidingMethod.allCases)
+    func explanationIsOneLine(method: HidingMethod) {
         let text = "\(method.explanation)"
-        #expect(text.contains("\\n") || text.contains("\n"))
+        #expect(!text.contains("\\n") && !text.contains("\n"))
     }
 }

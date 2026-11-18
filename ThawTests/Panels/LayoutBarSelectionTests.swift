@@ -9,6 +9,7 @@ import AppKit
 import MenuBarModel
 import Testing
 @testable import Thaw
+import ThawUI
 
 /// A drag of the selection as the destination sees it, at a fixed spot in the window.
 @MainActor
@@ -132,7 +133,7 @@ struct LayoutBarSelectionTests {
     @Test("Section names use existing catalog translations in menus and VoiceOver", arguments: [
         (MenuBarSectionName.visible, "Visible"),
         (.hidden, "Hidden"),
-        (.alwaysHidden, "Always-Hidden"),
+        (.alwaysHidden, "Always Hidden"),
     ])
     func sectionNamesUseCatalogTranslations(section: MenuBarSectionName, key: String) {
         let expected = Bundle.main.localizedString(forKey: key, value: nil, table: nil)
@@ -268,7 +269,7 @@ struct LayoutBarSelectionTests {
         #expect(bar.commands.count == 1)
         #expect(bar.commands.first?.itemIDs == items.map(\.uniqueIdentifier))
         #expect(bar.commands.first?.placement == .end)
-        #expect(bar.selection.count == 0)
+        #expect(bar.selection.count == 2, "the stand-in mover refuses, so the selection comes back")
     }
 
     @Test("Dropping a dragged selection on a bar moves it there in one batch")

@@ -18,8 +18,10 @@ struct HotkeysSettingsPane: View {
         let persistenceError = settings.lastPersistenceError
 
         // One tab per area, so a shortcut sits near its setting.
-        // Profiles has a tab only once a profile is saved.
-        let tabs = ShortcutsTab.allCases.filter { $0 != .profiles || !appState.profileManager.profiles.isEmpty }
+        let tabs = ShortcutsTab.offered(
+            hasProfiles: !appState.profileManager.profiles.isEmpty,
+            profilesOn: appState.profilesFeature.isOn
+        )
         ThawForm {
             SettingsPaneTabs(
                 selection: $tab,
@@ -82,27 +84,38 @@ struct HotkeysSettingsPane: View {
             HotkeyRecorder(hotkey: hotkey) {
                 switch action {
                 case .toggleHiddenSection:
-                    Text("Toggle the Hidden section")
+                    Text("Show or hide hidden items")
+                        .settingsSearchAnchor("hotkeys.toggleHiddenSection")
                 case .toggleAlwaysHiddenSection:
-                    Text("Toggle the Always Hidden section")
+                    Text("Show or hide Always Hidden items")
+                        .settingsSearchAnchor("hotkeys.toggleAlwaysHiddenSection")
                 case .toggleSwap:
                     Text("Swap shown and hidden items")
+                        .settingsSearchAnchor("hotkeys.toggleSwap")
                 case .searchMenuBarItems:
                     Text("Search menu bar items")
+                        .settingsSearchAnchor("hotkeys.searchMenuBarItems")
                 case .showItemHints:
                     Text("Open an item by letter")
+                        .settingsSearchAnchor("hotkeys.showItemHints")
                 case .revealSystemMenuBar:
                     Text("Reveal the menu bar")
+                        .settingsSearchAnchor("hotkeys.revealSystemMenuBar")
                 case .enableThawBar:
                     Text("Turn \(Constants.displayName) Bar on or off")
+                        .settingsSearchAnchor("hotkeys.enableThawBar")
                 case .toggleApplicationMenus:
-                    Text("Toggle application menus")
+                    Text("Hide or show app menus")
+                        .settingsSearchAnchor("hotkeys.toggleApplicationMenus")
                 case .toggleAutoRehide:
-                    Text("Toggle automatic rehiding")
+                    Text("Turn “Hide items again” on or off")
+                        .settingsSearchAnchor("hotkeys.toggleAutoRehide")
                 case .toggleZenMode:
                     Text("Toggle Zen Mode")
+                        .settingsSearchAnchor("hotkeys.toggleZenMode")
                 case .toggleLayoutEditor:
                     Text("Show Layout")
+                        .settingsSearchAnchor("hotkeys.toggleLayoutEditor")
                 case .profileApply:
                     EmptyView()
                 case .openMenuBarItem:
@@ -151,7 +164,7 @@ private struct MenuBarItemHotkeyList: View {
                 Text("No menu bar items available")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 6)
+                    .padding(.top, ThawSpacing.compact)
             } else {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
                     ForEach(rows, id: \.id) { row in
@@ -164,7 +177,7 @@ private struct MenuBarItemHotkeyList: View {
                                 .fixedSize(horizontal: true, vertical: false)
                                 .foregroundStyle(row.item != nil ? .primary : .secondary)
                             Text(row.bundle)
-                                .font(.callout)
+                                .font(ThawType.detail)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .fixedSize(horizontal: true, vertical: false)
@@ -177,10 +190,11 @@ private struct MenuBarItemHotkeyList: View {
                         }
                     }
                 }
-                .padding(.top, 6)
+                .padding(.top, ThawSpacing.compact)
             }
         } label: {
             Text("Open menu bar items")
+                .settingsSearchAnchor("hotkeys.openMenuBarItems")
         }
         // The image cache runs live capture only while the list is expanded.
         .onChange(of: isExpanded, initial: true) { _, expanded in
@@ -289,7 +303,7 @@ private struct MenuBarItemHotkeyList: View {
 
     /// The bundle (namespace) component of an item identifier.
     private func bundle(forIdentifier identifier: String) -> String {
-        String(identifier.split(separator: ":").first ?? "")
+        MenuBarItemTag.persistentIdentifierParts(identifier)?.namespace ?? identifier
     }
 }
 
@@ -300,6 +314,12 @@ enum ShortcutsTab: CaseIterable, @MainActor ThawTab {
     case layout
     case thawBar
     case profiles
+
+    /// The tabs the page shows. Profiles has one only while Profiles is on, since
+    /// its shortcuts aren't listened for while it is off, and once a profile is saved.
+    static func offered(hasProfiles: Bool, profilesOn: Bool) -> [ShortcutsTab] {
+        allCases.filter { $0 != .profiles || (hasProfiles && profilesOn) }
+    }
 
     /// The tab holding a search result's section.
     init?(section: String) {
@@ -312,7 +332,7 @@ enum ShortcutsTab: CaseIterable, @MainActor ThawTab {
         }
     }
 
-    var title: LocalizedStringKey {
+    var title: LocalizedStringResource {
         switch self {
         case .visibility: SettingsNavigationIdentifier.visibility.localized
         case .menuBarItems: "Menu Bar Items"

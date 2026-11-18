@@ -20,19 +20,51 @@ extension MenuBarItemCache {
         var cache = self
         for section in MenuBarSectionName.allCases {
             cache[section] = cache[section].filter { item in
-                if item.ownerPID > 0 {
+                let livenessPID = item.sourcePID ?? item.ownerPID
+                if livenessPID > 0 {
                     // A relaunch has a new PID; its old snapshot must not stand
                     // in for the new process's still-unobserved status item.
-                    return processIDs.contains(item.ownerPID)
+                    return processIDs.contains(livenessPID)
                 }
                 // Persisted conceal snapshots deliberately have no PID. Keep
                 // those only while their publishing bundle is actually running.
-                guard case let .string(bundleIdentifier) = item.tag.namespace else {
+                guard let bundleIdentifier = item.tag.namespace.bundleIdentifier else {
                     return false
                 }
                 return bundleIdentifiers.contains(bundleIdentifier)
             }
         }
         return cache
+    }
+
+    /// The processes retainingRunningOwners(processIDs:bundleIdentifiers:) checks by PID.
+    var livenessPIDs: Set<pid_t> {
+        var pids = Set<pid_t>()
+        for section in MenuBarSectionName.allCases {
+            for item in self[section] {
+                let pid = item.sourcePID ?? item.ownerPID
+                if pid > 0 {
+                    pids.insert(pid)
+                }
+            }
+        }
+        return pids
+    }
+
+    /// Fresh items plus the cached ones a partial AX walk missed whose apps still run. macOS 27.2
+    /// can leave out Thaw's own AXExtrasMenuBar while every other app answers.
+    static func mergingLiveCachedItems(
+        snapshotItems: [MenuBarItem],
+        previousCachedItems: [MenuBarItem],
+        processIDs: Set<pid_t>,
+        bundleIdentifiers: Set<String>
+    ) -> [MenuBarItem] {
+        var previousCache = MenuBarItemCache(displayID: nil)
+        previousCache[.visible] = previousCachedItems
+        let liveCachedItems = previousCache.retainingRunningOwners(
+            processIDs: processIDs,
+            bundleIdentifiers: bundleIdentifiers
+        ).managedItems
+        return MenuBarItemCache.merging(snapshotItems, withCachedItems: liveCachedItems)
     }
 }

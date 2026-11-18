@@ -14,6 +14,7 @@ case $role in
   nowplaying) name="$prefix Now Playing" symbol=play.circle ;;
   user) name="$prefix User Switcher" symbol=person.crop.circle ;;
   textinput) name="$prefix Text Input" symbol=keyboard ;;
+  space) name="$prefix Space" symbol=square.stack ;;
   slot[1-6]) name="$prefix Stand-In ${role#slot}" symbol=square.dashed ;;
   workspaces) name="Workspaces" symbol=rectangle.3.group ;;
   lights) name="Mic & Camera" symbol=record.circle ;;

@@ -16,7 +16,6 @@ import OSLog
 /// are in ReducedModeController+Live.swift.
 @MainActor
 final class ReducedModeController: NSObject, NSMenuDelegate {
-
     /// What the controller needs from outside, so a test can drive the menu without touching
     /// the menu bar or the app's saved settings.
     struct Environment {
@@ -39,6 +38,27 @@ final class ReducedModeController: NSObject, NSMenuDelegate {
     static var isChosen: Bool {
         get { Defaults.bool(forKey: .reducedModeChosen) }
         set { Defaults.set(newValue, forKey: .reducedModeChosen) }
+    }
+
+    /// Chosen from Troubleshooting: Reduced mode even with Accessibility granted.
+    /// Onboarding's choice gives way to the full app once access is granted.
+    static var isKeptWithAccessibility: Bool {
+        get { Defaults.store.bool(forKey: keptWithAccessibilityKey) }
+        set { Defaults.store.set(newValue, forKey: keptWithAccessibilityKey) }
+    }
+
+    static let keptWithAccessibilityKey = "ReducedModeKeptWithAccessibility"
+
+    /// The Troubleshooting choice: Reduced mode from the next launch, whatever the permissions.
+    static func choose(keepingWithAccessibility: Bool) {
+        isChosen = true
+        isKeptWithAccessibility = keepingWithAccessibility
+    }
+
+    /// Back to the full app, whichever way Reduced mode was chosen.
+    static func leave() {
+        isChosen = false
+        isKeptWithAccessibility = false
     }
 
     var statusItem: NSStatusItem?

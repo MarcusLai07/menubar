@@ -74,9 +74,25 @@ final class AppNavigationState {
 
     private var settingsPresentationID: UUID?
 
+    /// Captures running with no capture surface open, such as the picture of an item just opened
+    /// from the Thaw Bar. They light the recording indicator outside Thaw. See OpenedItemRecapture.
+    private var backgroundCaptureHolds = 0
+
     var hasCaptureUI: Bool {
         hasVisibleCaptureUI
             || (settingsPresentationID != nil && settingsConsumesCapture)
+            || backgroundCaptureHolds > 0
+    }
+
+    /// Lets captures run until the matching endBackgroundCapture().
+    func beginBackgroundCapture() {
+        backgroundCaptureHolds += 1
+        updateCaptureUIState()
+    }
+
+    func endBackgroundCapture() {
+        backgroundCaptureHolds = max(0, backgroundCaptureHolds - 1)
+        updateCaptureUIState()
     }
 
     func beginSettingsPresentation() -> UUID? {
@@ -106,17 +122,17 @@ final class AppNavigationState {
     /// The section of the search result being opened, so a page with tabs opens the tab holding it.
     var requestedSettingsSection: String?
 
+    /// The search result's row, scrolled to once its page and tab show.
+    var requestedSettingsRow: String?
+
+    /// The row flashing after a search scrolled to it.
+    var highlightedSettingsRow: String?
+
     /// AppState selects About after window construction; the pane consumes this upgrade request by presenting the changelog.
     var isWhatsNewRequested = false
 
     var settingsNavigationIdentifier: SettingsNavigationIdentifier = .general {
         didSet {
-            // Observation routes this assignment back through didSet, which then saves it.
-            let destination = settingsNavigationIdentifier.destination
-            guard destination == settingsNavigationIdentifier else {
-                settingsNavigationIdentifier = destination
-                return
-            }
             // A search sets its section after the page, so only a section left from another page is dropped.
             if settingsNavigationIdentifier != oldValue {
                 requestedSettingsSection = nil
@@ -132,10 +148,7 @@ final class AppNavigationState {
         updateCaptureUIState()
         // Restore the full window's last pane for returning from Simple Mode; init assignment does not persist via didSet.
         // Ignore panes no longer in the sidebar so selection and detail stay connected.
-        if let rawValue = Defaults.string(forKey: .lastSettingsPane),
-           let pane = SettingsNavigationIdentifier(rawValue: rawValue)?.destination,
-           SettingsSidebarPanes.all.contains(pane)
-        {
+        if let rawValue = Defaults.string(forKey: .lastSettingsPane), let pane = SettingsNavigationIdentifier(storedValue: rawValue), SettingsSidebarPanes.all.contains(pane) {
             settingsNavigationIdentifier = pane
         }
         // Panes hidden by the old customizable sidebar show again.

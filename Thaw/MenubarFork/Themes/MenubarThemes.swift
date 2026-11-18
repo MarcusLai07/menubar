@@ -60,7 +60,7 @@ enum MenubarThemes {
             configuration.isDynamic = defaults.isDynamic
             return configuration
         }
-        let glass = MenubarThemeMapping.glassStyle(named: theme.glass)
+        let glass = MenubarThemeMapping.glassFinish(named: theme.glass)
         configuration.lightModeConfiguration = MenubarThemeMapping.applying(
             theme.light, glass: glass, to: configuration.lightModeConfiguration
         )

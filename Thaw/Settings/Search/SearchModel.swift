@@ -65,6 +65,14 @@ final class SearchModel {
 
     var displayedGroups = [SearchGroup]()
 
+    /// Pages whose module is off. The sidebar leaves them out, so search does too.
+    var turnedOffPanes: Set<SettingsNavigationIdentifier> = [] {
+        didSet {
+            guard oldValue != turnedOffPanes else { return }
+            updateDisplayedItems()
+        }
+    }
+
     @ObservationIgnored
     let fuse = Fuse(threshold: 0.5)
 
@@ -84,13 +92,18 @@ final class SearchModel {
 
         let fuseResults = fuse.searchSync(query, in: searchItems, by: \.properties)
 
-        let scored = fuseResults.map { result in
-            (item: searchItems[result.index], diffScore: result.diffScore)
+        // A row that exists only with diagnostic logging on isn't offered while it is off.
+        let showsLogSettings = Defaults.bool(forKey: .enableDiagnosticLogging)
+        let scored = fuseResults.compactMap { result -> (item: SearchItem, diffScore: Double)? in
+            let item = searchItems[result.index]
+            guard showsLogSettings || !item.entry.needsDiagnosticLogging else { return nil }
+            guard !turnedOffPanes.contains(item.entry.pane) else { return nil }
+            return (item: item, diffScore: result.diffScore)
         }
 
         // Rank globally by relevance, then group by pane preserving the rank
         // order within each pane. Pane order follows the best-scoring entry.
-        let ranked = SearchIndex.sortedByRelevance(scored)
+        let ranked = SearchRanker.sortedByRelevance(scored)
 
         var grouped: [SettingsNavigationIdentifier: [SearchEntry]] = [:]
         var paneOrder: [SettingsNavigationIdentifier] = []

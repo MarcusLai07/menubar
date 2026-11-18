@@ -154,13 +154,15 @@ nonisolated struct ProfileLayoutDiff: Equatable {
 extension ProfileLayoutDiff {
     /// Unlisted keys fall back to word-split names so new settings remain visible without extending this table.
     private static let settingLabels: [String: String] = [
-        "enableAlwaysHiddenSection": "Always-Hidden section",
+        "enableAlwaysHiddenSection": "Always Hidden section",
         "hideApplicationMenus": "Hide application menus",
         "showOnHover": "Show on hover",
         "showOnClick": "Show on click",
         "showOnScroll": "Show on scroll",
-        "autoRehide": "Auto-rehide",
-        "rehideInterval": "Rehide interval",
+        "autoRehide": "Hide items again",
+        "rehideStrategyRawValue": "When to hide items again",
+        "rehideInterval": "Delay before hiding items again",
+        "tempShowInterval": "Keep opened items in the menu bar for",
         "useThawBar": "Thaw Bar",
         "thawBarLocation": "Thaw Bar location",
         "showThawIcon": "Show the Thaw icon",

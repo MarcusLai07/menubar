@@ -40,18 +40,8 @@ nonisolated enum AXGeometryCatalog {
         attributes: AXHelpers.MenuBarChildAttributes,
         descendants: [AXHelpers.MenuBarChildAttributes]
     ) -> String? {
-        func nonEmpty(_ value: String?) -> String? {
-            value.flatMap { $0.isEmpty ? nil : $0 }
-        }
-        func stableIdentifier(_ value: String?) -> String? {
-            guard let value = nonEmpty(value), !value.contains(/^_NS:\d+$/) else { return nil }
-            return value
-        }
-        let identifier = stableIdentifier(attributes.identifier)
-            ?? descendants.compactMap { stableIdentifier($0.identifier) }.first
-        let description = nonEmpty(attributes.accessibilityDescription)
-            ?? descendants.compactMap { nonEmpty($0.accessibilityDescription) }.first
-        let title = nonEmpty(attributes.title)
+        // The inventory's rules, so a match finds the identity the inventory assigned.
+        let (identifier, description, title) = AXItemLabels(attributes: attributes, descendants: descendants).resolved
         if let legacyIdentity = MenuBarItemTag.legacySystemUIServerIdentity(
             namespace: namespace,
             identifier: identifier,
@@ -375,6 +365,18 @@ private nonisolated struct AXGeometryWalkScope {
 }
 
 nonisolated extension AXGeometryCatalog {
+    /// The frame MenuBarAgent draws for an item whose app answers no AX, matched on its horizontal place.
+    /// Nil when no entry of that app sits there or another app's entry covers it.
+    static func drawnFrame(ownerPID: pid_t, bounds: CGRect, in drawn: [MenuBarAgentWindow.Entry]) -> CGRect? {
+        func level(_ frame: CGRect) -> CGRect {
+            CGRect(x: frame.minX, y: bounds.minY, width: frame.width, height: bounds.height)
+        }
+        guard let own = drawn.first(where: { $0.ownerPID == ownerPID && matches(bounds, level($0.frame)) }),
+              !drawn.contains(where: { $0.ownerPID != ownerPID && significantlyOverlaps(bounds, level($0.frame)) })
+        else { return nil }
+        return level(own.frame)
+    }
+
     /// Why one root's entries do not vouch for bounds: no frame of its own, a frame elsewhere, or another root on top.
     fileprivate static func ownFrameReason(_ rootEntries: [Entry], bounds: CGRect) -> String {
         let frames = rootEntries.map(\.frame).filter { !$0.isEmpty }

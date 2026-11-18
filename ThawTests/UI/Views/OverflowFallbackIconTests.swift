@@ -114,7 +114,7 @@ struct OverflowFallbackIconTests {
             appState: appState,
             capturedImage: nil
         )
-        guard case .appIcon = image else {
+        guard case .icon = image else {
             Issue.record("expected an app icon, got \(String(describing: image))")
             return
         }
@@ -137,7 +137,7 @@ struct OverflowFallbackIconTests {
             appState: appState,
             capturedImage: Self.capture(width: 20, filled: false)
         )
-        guard case let .appIcon(icon) = image else {
+        guard case let .icon(icon) = image else {
             Issue.record("expected the host icon, got \(String(describing: image))")
             return
         }
@@ -162,10 +162,29 @@ struct OverflowFallbackIconTests {
         #expect(gone.isTemplate, "an app that isn't installed still gets the generic glyph")
     }
 
+    /// Picking an icon for a hidden item with a live picture showed nothing: the picture won.
+    @Test("An icon the user chose replaces a good capture")
+    func chosenIconBeatsCapture() throws {
+        let appState = AppState()
+        let suite = "OverflowFallbackIconTests.chosenIcon"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let choices = MenuBarItemIconChoices(defaults: defaults)
+        let item = Self.item(.string("com.example.chosen"))
+        let hidden = MenuBarSection.Name.hidden
+        #expect(!OverflowFallbackIcon.shouldPreferAppIcon(for: item, in: hidden, appState: appState, hasUsableCapture: true, iconChoices: choices))
+
+        let icon = try #require(NSImage(systemSymbolName: "star", accessibilityDescription: nil))
+        choices.setImage(icon, for: item)
+
+        #expect(OverflowFallbackIcon.shouldPreferAppIcon(for: item, in: hidden, appState: appState, hasUsableCapture: true, iconChoices: choices))
+        #expect(!OverflowFallbackIcon.shouldPreferAppIcon(for: item, in: nil, appState: appState, hasUsableCapture: true, iconChoices: choices), "outside a section the capture rules stand")
+    }
+
     @Test("The always-use-app-icon setting prefers the app icon over a good capture")
     func alwaysUseAppIcon() throws {
         let appState = AppState()
-        appState.settings.advanced.alwaysUseAppIconForMenuBarItems = true
+        appState.settings.layout.alwaysUseAppIconForMenuBarItems = true
         let item = Self.item(.string("com.example"))
         #expect(OverflowFallbackIcon.shouldPreferAppIcon(for: item, in: .visible, appState: appState, hasUsableCapture: true))
         #expect(!OverflowFallbackIcon.shouldPreferAppIcon(for: Self.item(.controlCenter), in: .visible, appState: appState, hasUsableCapture: true))
@@ -174,7 +193,7 @@ struct OverflowFallbackIconTests {
         #expect(!OverflowFallbackIcon.shouldPreferAppIcon(for: quit, in: .visible, appState: appState, hasUsableCapture: true))
 
         let image = try OverflowFallbackIcon.resolvedImage(for: item, section: .visible, appState: appState, capturedImage: Self.capture(width: 20))
-        guard case .appIcon = image else {
+        guard case .icon = image else {
             Issue.record("expected an app icon, got \(String(describing: image))")
             return
         }
@@ -257,24 +276,24 @@ struct MenuBarItemGlyphTests {
     func appIconSizing() {
         let icon = NSImage(size: CGSize(width: 18, height: 18))
         icon.isTemplate = true
-        let image = MenuBarItemDisplayImage.appIcon(icon)
+        let image = MenuBarItemDisplayImage.icon(icon)
         #expect(image.pointSize == CGSize(width: 18, height: 18))
         #expect(image.isTemplate)
         #expect(image.isReinkable)
-        let empty = MenuBarItemDisplayImage.appIcon(NSImage(size: .zero))
+        let empty = MenuBarItemDisplayImage.icon(NSImage(size: .zero))
         #expect(empty.targetSize(fittingHeight: 10) == .zero)
     }
 
     @Test("An app icon standing in for a capture is drawn no taller than a menu bar glyph, whatever the row")
     func appIconCappedToGlyphHeight() {
-        let image = MenuBarItemDisplayImage.appIcon(NSImage(size: CGSize(width: 32, height: 32)))
+        let image = MenuBarItemDisplayImage.icon(NSImage(size: CGSize(width: 32, height: 32)))
         let glyph = MenuBarItemDisplayImage.appIconHeight
         #expect(image.targetSize(fittingHeight: 37) == CGSize(width: glyph, height: glyph), "a notched menu bar's row height")
         #expect(image.targetSize(fittingHeight: nil) == CGSize(width: glyph, height: glyph))
         #expect(image.targetSize(fittingHeight: 0) == CGSize(width: glyph, height: glyph))
         #expect(image.targetSize(fittingHeight: 12) == CGSize(width: 12, height: 12), "a shorter row still wins")
 
-        let small = MenuBarItemDisplayImage.appIcon(NSImage(size: CGSize(width: 16, height: 16)))
+        let small = MenuBarItemDisplayImage.icon(NSImage(size: CGSize(width: 16, height: 16)))
         #expect(small.targetSize(fittingHeight: 37) == CGSize(width: 16, height: 16), "a smaller icon isn't scaled up")
     }
 
@@ -304,5 +323,14 @@ struct MenuBarItemGlyphTests {
         #expect(host.fittingSize == CGSize(width: 10, height: 8))
         let render = OffscreenRender(glyph, size: CGSize(width: 10, height: 8))
         #expect(try render.pixels().contains { $0 != 0 })
+    }
+
+    @Test("An item Thaw can't identify draws the placeholder tile at the length it's given")
+    func placeholderTileDraws() throws {
+        let tile = MenuBarItemPlaceholderIcon(length: 26)
+        let host = NSHostingView(rootView: tile)
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize == CGSize(width: 26, height: 26))
+        #expect(try OffscreenRender(tile, size: CGSize(width: 26, height: 26)).pixels().contains { $0 != 0 })
     }
 }

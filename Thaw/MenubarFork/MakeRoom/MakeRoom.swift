@@ -78,7 +78,7 @@ final class MakeRoom {
             items: itemManager.managedItems,
             overflowControlBounds: appState.menuBarManager.sectionController.nativeOverflowControlBounds(on: screen.displayID)
         )
-        let menus: MenuBarCapacitySnapshot.ApplicationMenus = appState.settings.advanced.hideApplicationMenus ? .hidden : .visible
+        let menus: MenuBarCapacitySnapshot.ApplicationMenus = appState.settings.general.hideApplicationMenus ? .hidden : .visible
         guard let available = capacity.availableWidth(applicationMenus: menus) else {
             return nil
         }

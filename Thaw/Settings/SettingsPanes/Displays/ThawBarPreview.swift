@@ -10,8 +10,8 @@ import MenuBarModel
 import SwiftUI
 import ThawUI
 
-/// Preview the bound layout using Hidden items in editor order and LayoutBarItemView tiles, without a second inventory.
-/// Center on wallpaper at real-panel proportions; bound height and scroll overflow instead of widening the page.
+/// Preview the bound layout with the items the real bar shows, in LayoutBarItemView tiles.
+/// Center on the bar's colour at real-panel proportions; bound height and scroll overflow instead of widening the page.
 struct ThawBarPreview: View {
     @Environment(AppState.self) private var appState
     let itemManager: MenuBarItemManager
@@ -27,8 +27,13 @@ struct ThawBarPreview: View {
     let itemSpacingOffset: Double
     /// The Thaw Bar item size saved for the display being edited.
     let itemScale: Double
+    /// The per-display choice; it only takes effect while Always Hidden is enabled.
+    var useThawBarForAlwaysHidden = false
 
     private let maxBarHeight: CGFloat = 180
+
+    /// The section previewed; Always Hidden is offered only while it is on.
+    @State private var previewSection = MenuBarSection.Name.hidden
 
     /// The display the preview draws for, falling back to the first known
     /// screen for the new-display template.
@@ -84,12 +89,19 @@ struct ThawBarPreview: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: ThawSpacing.base) {
+            if isAlwaysHiddenOn, !alwaysHiddenOnly {
+                ThawPillPicker(
+                    "Preview",
+                    selection: $previewSection,
+                    values: [MenuBarSection.Name.hidden, .alwaysHidden]
+                ) { $0 == .hidden ? "Hidden" : "Always Hidden" }
+            }
             ThawBarPreviewStage(displayID: displayID) {
                 previewBar
             }
 
-            ThawBarPreviewFooter(useThawBar: useThawBar, displayID: displayID)
+            ThawBarPreviewFooter(useThawBar: useThawBar, displayID: displayID, alwaysHiddenOnly: alwaysHiddenOnly)
         }
         .task(id: previewScreen?.displayID) {
             guard let screen = previewScreen else { return }
@@ -101,20 +113,22 @@ struct ThawBarPreview: View {
 
     @ViewBuilder
     private var previewBar: some View {
-        let items = hiddenItems
+        let items = previewItems
         let images = resolvedImages(for: items)
         let appearance = appState.appearanceManager.configuration.resolvedThawBarAppearance
         let screen = previewScreen
         let sample = screen.flatMap { appState.menuBarManager.averageColors[$0.displayID] }
         let clipShape = ThawBarBorderShape.thawBarClip(
             height: contentHeight,
-            hasRoundedShape: appearance.hasRoundedShape
+            roundness: appearance.cornerRoundness
         )
 
         Group {
             if items.isEmpty {
                 VStack(spacing: ThawSpacing.base) {
-                    Text("Nothing in Hidden to preview. Drag items into Hidden in Layout to see them here.")
+                    Text(shownSection == .alwaysHidden
+                        ? "Nothing in Always Hidden to preview. Drag items into Always Hidden in Layout to see them here."
+                        : "Nothing in Hidden to preview. Drag items into Hidden in Layout to see them here.")
                         .font(ThawType.detail)
                         .foregroundStyle(ThawInk.supporting)
                         .multilineTextAlignment(.center)
@@ -127,9 +141,8 @@ struct ThawBarPreview: View {
                         )
                     }
                     .buttonStyle(.settingsGlass)
-                    .controlSize(.small)
                 }
-                .padding(.vertical, 12)
+                .padding(.vertical, ThawSpacing.inset)
                 .frame(maxWidth: 320)
             } else if layout == .horizontal {
                 // Match the real panel: menu-bar-height row, base end gaps, and vertical padding only at a notch.
@@ -163,7 +176,7 @@ struct ThawBarPreview: View {
             if appearance.hasBorder {
                 ThawBarBorderShape.thawBarBorder(
                     height: contentHeight,
-                    hasRoundedShape: appearance.hasRoundedShape,
+                    roundness: appearance.cornerRoundness,
                     borderWidth: CGFloat(appearance.borderWidth)
                 )
                 .stroke(lineWidth: CGFloat(appearance.borderWidth))
@@ -172,9 +185,9 @@ struct ThawBarPreview: View {
         }
         .thawShadow(.raised, isVisible: appearance.hasShadow || appearance.backgroundHasShadow)
         .thawAnimation(ThawMotion.settle, value: layout)
-        .thawAnimation(ThawMotion.settle, value: gridColumns)
-        .thawAnimation(ThawMotion.settle, value: itemScale)
-        .thawAnimation(ThawMotion.settle, value: appearance.hasRoundedShape)
+        .thawAnimation(ThawMotion.quick, value: gridColumns)
+        .thawAnimation(ThawMotion.quick, value: itemScale)
+        .thawAnimation(ThawMotion.settle, value: appearance.cornerRoundness)
         .thawAnimation(ThawMotion.settle, value: appearance.hasBorder)
     }
 
@@ -239,24 +252,37 @@ struct ThawBarPreview: View {
                 .resizable()
                 .frame(width: size.width, height: size.height)
         } else {
-            Image(systemName: "app.dashed")
-                .resizable()
-                .scaledToFit()
-                .frame(height: itemSizing.rowHeight(fitting: itemMaxHeight ?? fallbackMenuBarHeight))
-                .foregroundStyle(.secondary)
+            MenuBarItemPlaceholderIcon(length: itemSizing.rowHeight(fitting: itemMaxHeight ?? fallbackMenuBarHeight))
         }
     }
 
     // MARK: - Item sourcing
 
-    private var hiddenItems: [MenuBarItem] {
-        itemManager.managedItems(for: .hidden)
+    private var isAlwaysHiddenOn: Bool {
+        appState.settings.layout.isAlwaysHiddenSectionEnabled
+    }
+
+    private var alwaysHiddenOnly: Bool {
+        !useThawBar && useThawBarForAlwaysHidden && isAlwaysHiddenOn
+    }
+
+    /// The section shown, falling back to Hidden once Always Hidden is turned off.
+    private var shownSection: MenuBarSection.Name {
+        alwaysHiddenOnly ? .alwaysHidden : (isAlwaysHiddenOn ? previewSection : .hidden)
+    }
+
+    private var previewItems: [MenuBarItem] {
+        ThawBarItems.items(
+            in: shownSection,
+            itemManager: itemManager,
+            menuBarManager: appState.menuBarManager
+        )
     }
 
     /// Share the editor renderer's captures, app-icon fallback, oversize rule, system-item padding, and tint.
     private func resolvedImages(for items: [MenuBarItem]) -> [MenuBarItemTag: NSImage] {
         items.reduce(into: [MenuBarItemTag: NSImage]()) { result, item in
-            result[item.tag] = LayoutBarItemView.renderedTile(for: item, in: .hidden, appState: appState)
+            result[item.tag] = LayoutBarItemView.renderedTile(for: item, in: shownSection, appState: appState)
         }
     }
 }
