@@ -134,4 +134,65 @@ struct CaptureIndicatorGuardTests {
         ]
         #expect(EarlierBuildPictures.cutKeys(in: captures) == ["wifi"], "This build's own pictures and whole ones stay")
     }
+
+    /// The end of one icon at the left edge and the start of the next at the right, as a shifted crop holds.
+    private func straddle() throws -> MenuBarItemGlyphCapture {
+        try MenuBarItemGlyphCapture(cgImage: picture { context in
+            context.setFillColor(Self.white)
+            context.fill(CGRect(x: 0, y: 14, width: 10, height: 20))
+            context.fill(CGRect(x: 40, y: 10, width: 14, height: 28))
+        }, scale: 2)
+    }
+
+    /// An icon with a margin on both sides.
+    private func centred() throws -> MenuBarItemGlyphCapture {
+        try MenuBarItemGlyphCapture(cgImage: picture { context in
+            context.setFillColor(Self.white)
+            context.fill(CGRect(x: 12, y: 10, width: 30, height: 28))
+        }, scale: 2)
+    }
+
+    private func crops(_ pictures: [MenuBarItemGlyphCapture]) -> [(item: String, verdict: AXCropRules.Verdict)] {
+        pictures.enumerated().map { index, picture in
+            ("item\(index)", .cropped(picture, cropRect: CGRect(x: index * 54, y: 0, width: 54, height: 48)))
+        }
+    }
+
+    @Test("When most crops run into both sides, the bar shifted and the whole source is turned back")
+    func shiftedSourceTurnsBack() throws {
+        #expect(try CaptureIndicatorGuard.isCutBothSides(straddle()))
+        #expect(try !CaptureIndicatorGuard.isCutBothSides(centred()))
+        let screened = try CaptureIndicatorGuard.screened(crops([straddle(), straddle(), straddle(), centred()])) { _ in false }
+        for (item, verdict) in screened {
+            guard case .rejected(.keepPrior) = verdict else {
+                Issue.record("\(item) should keep its prior picture")
+                continue
+            }
+        }
+    }
+
+    @Test("One icon drawn edge to edge, or a minority of them, leaves the source alone")
+    func fewEdgeToEdgeCropsPass() throws {
+        for pictures in try [[straddle(), centred(), centred()], [straddle(), straddle(), centred(), centred(), centred()]] {
+            for (item, verdict) in CaptureIndicatorGuard.screened(crops(pictures), isIndicator: { _ in false }) {
+                guard case .cropped = verdict else {
+                    Issue.record("\(item) should keep its crop")
+                    continue
+                }
+            }
+        }
+    }
+
+    @Test("A saved picture cut on both sides gives way to any new picture, and is dropped whichever build took it")
+    func savedStraddleLoses() throws {
+        let saved = try straddle()
+        let narrower = try MenuBarItemGlyphCapture(cgImage: picture(width: 30, height: 48) { context in
+            context.setFillColor(Self.white)
+            context.fill(CGRect(x: 4, y: 18, width: 22, height: 12))
+        }, scale: 2)
+        #expect(MenuBarItemImageCache.preferredCachedImage(existing: saved, candidate: narrower).cgImage === narrower.cgImage)
+        #expect(MenuBarItemImageCache.preferredRevealedImage(existing: saved, candidate: narrower).cgImage === narrower.cgImage)
+        let captures = try ["claude": straddle(), "planner": centred()]
+        #expect(EarlierBuildPictures.cutKeys(in: captures) == ["claude"])
+    }
 }

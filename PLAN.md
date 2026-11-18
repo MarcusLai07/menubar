@@ -257,6 +257,10 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
    - **The guard:** `Thaw/MenubarFork/Capture/CaptureIndicatorGuard.swift` recognises a cut-off piece of the pill (about RGB 116, 124, 244, at a crop edge). One such crop in a capture source makes every crop from that source keep its prior picture.
    - **Saved pictures:** one that shows the pill gives way to any new picture. Without that, Thaw's "keep the taller picture" rule would keep the pill for good.
    - **Hooks in Thaw's code:** the per-source loop in `AXBoundsCropper.cropSource`, and one condition each in `preferredCachedImage` and `preferredRevealedImage`. Drop them once Thaw fixes #1454 itself.
+   - **The mirror case (2026-11-19):** the bar was read while the indicator showed but photographed without it. No crop held the pill, and every hidden item's picture but Wi-Fi's sat about the indicator's width off: the end of one icon plus the start of the next.
+     - The guard now also turns a source back when at least two of its crops, and at least half, run into both sides (`isShifted`).
+     - A saved picture cut on both sides gives way to any new one (one more condition in `preferredCachedImage` and `preferredRevealedImage`), and `dropCut` drops such pictures whichever build took them.
+     - Checked against the 15 saved pictures: the 4 cut hidden ones ran into both sides, and no good picture did (the battery and the clock touch one side). Capture Hidden Items already retakes one-sided cuts.
    - **0.2.2:** 4 s and 60 s after launch, `EarlierBuildPictures.dropCut` removes pictures an earlier build saved that run into an edge. Capture Hidden Items never retakes Control Center items such as Wi-Fi, so beta 6's slices of those stayed for good.
 
 10. **Left side fixes (2026-11-18), released as 0.2.3.**

@@ -17,6 +17,12 @@ import MenuBarModel
 /// its neighbours' crops hold slices of the icons beside them. The pill is easy
 /// to recognise, so a capture with it in some item's crop is turned back
 /// whole, and each item keeps the picture it had.
+///
+/// The bar also shifts the other way: read while the indicator shows, but
+/// photographed without it. Then no crop holds the pill, and every crop sits
+/// the indicator's width off its item, holding the end of one icon and the
+/// start of the next (seen 2026-11-19 on every hidden item but Wi-Fi). A
+/// capture where most crops run into both of their sides is turned back too.
 nonisolated enum CaptureIndicatorGuard {
     /// The pill's colour, about RGB 116, 124, 244, measured on macOS 27.2.
     static let indicatorRed = 116
@@ -75,8 +81,26 @@ nonisolated enum CaptureIndicatorGuard {
             && abs(blue - indicatorBlue) <= channelTolerance
     }
 
+    /// Fewest crops cut on both sides before a source counts as shifted, so
+    /// one icon that really draws edge to edge doesn't turn a capture back.
+    static let minimumShiftedCrops = 2
+
+    /// Whether capture's ink runs into both sides of its crop: the end of one
+    /// icon and the start of the next. No real item measured on 2026-11-19
+    /// did; the battery and the clock touch one side.
+    static func isCutBothSides(_ capture: MenuBarItemGlyphCapture) -> Bool {
+        MenuBarItemImageCache.isClippedAtLeadingEdge(capture) && MenuBarItemImageCache.isClippedAtTrailingEdge(capture)
+    }
+
+    /// Whether at least half of one source's crops, and at least two, are cut on both sides.
+    static func isShifted(_ crops: [MenuBarItemGlyphCapture]) -> Bool {
+        let cut = crops.count(where: isCutBothSides)
+        return cut >= minimumShiftedCrops && cut * 2 >= crops.count
+    }
+
     /// One capture source's verdicts, with every crop turned back to "keep the
-    /// prior picture" when one of them caught the indicator.
+    /// prior picture" when one of them caught the indicator, or when the
+    /// crops show the bar shifted under them.
     ///
     /// - Parameter isIndicator: Whether an item is the indicator itself, whose
     ///   own picture would hold the pill rightly.
@@ -84,13 +108,17 @@ nonisolated enum CaptureIndicatorGuard {
         _ verdicts: [(item: Item, verdict: AXCropRules.Verdict)],
         isIndicator: (Item) -> Bool
     ) -> [(item: Item, verdict: AXCropRules.Verdict)] {
-        let caught = verdicts.contains { item, verdict in
-            guard !isIndicator(item), case let .cropped(glyph, _) = verdict else { return false }
-            return showsIndicator(glyph.cgImage)
+        let crops = verdicts.compactMap { item, verdict -> MenuBarItemGlyphCapture? in
+            guard !isIndicator(item), case let .cropped(glyph, _) = verdict else { return nil }
+            return glyph
         }
-        guard caught else { return verdicts }
+        let caught = crops.contains { showsIndicator($0.cgImage) }
+        guard caught || isShifted(crops) else { return verdicts }
         MenuBarItemImageCache.diagLog.debug(
-            "axBoundsCapture: the recording indicator appeared in an item's crop, so the bar moved mid-capture; " +
+            caught
+                ? "axBoundsCapture: the recording indicator appeared in an item's crop, so the bar moved mid-capture; " +
+                "keeping every prior picture from this source"
+                : "axBoundsCapture: most crops run into both of their sides, so the bar shifted under them; " +
                 "keeping every prior picture from this source"
         )
         return verdicts.map { item, verdict in
@@ -102,7 +130,9 @@ nonisolated enum CaptureIndicatorGuard {
     }
 }
 
-/// Pictures an earlier build saved that run into a side of their crop.
+/// Saved pictures that are cut: an earlier build's that run into a side of
+/// their crop, and any build's that run into both sides (a shifted capture,
+/// see CaptureIndicatorGuard).
 ///
 /// Thaw keeps a hidden item's picture from an earlier build until it takes a
 /// new one. Before beta 7 it saved pictures cut off mid-slide, and Capture
@@ -127,6 +157,9 @@ enum EarlierBuildPictures {
 
     nonisolated static func cutKeys<Key: Hashable>(in captures: [Key: MenuBarItemGlyphCapture]) -> [Key] {
         captures.compactMap { key, capture in
+            if CaptureIndicatorGuard.isCutBothSides(capture) {
+                return key // pieces of two icons, whichever build took it
+            }
             guard capture.isFromEarlierBuild else { return nil }
             let isCut = MenuBarItemImageCache.isClippedAtLeadingEdge(capture) || MenuBarItemImageCache.isClippedAtTrailingEdge(capture)
             return isCut ? key : nil

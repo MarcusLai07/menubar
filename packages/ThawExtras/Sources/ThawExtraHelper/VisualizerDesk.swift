@@ -125,7 +125,7 @@ final class DeskWindow: NSObject, NSWindowDelegate {
         panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         super.init()
 
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 2)
+        panel.level = Self.restingLevel
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -169,13 +169,24 @@ final class DeskWindow: NSObject, NSWindowDelegate {
         widget.setPalette(palette) // outside a frame's transaction, so the colours ease over
     }
 
-    /// While moving, the widget takes the mouse, shows its edges faintly and
-    /// drags from anywhere; otherwise clicks go through to the desktop.
+    /// Just above the wallpaper, under the desktop icons.
+    static let restingLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 2)
+    /// Just above the desktop icons, still under every app. Finder's icon
+    /// window covers each whole display and takes every click on the
+    /// desktop, so a widget under it can't be grabbed.
+    static let movingLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+
+    /// While moving, the widget rises above the icons, takes the mouse and
+    /// drags from anywhere in its box; otherwise it sits under the icons and
+    /// clicks go through to the desktop.
+    ///
+    /// The box gets a 1% fill while moving: invisible, but macOS passes clicks
+    /// through fully clear pixels, which would leave only the drawn parts grabbable.
     func setMoving(_ moving: Bool) {
         guard panel.ignoresMouseEvents == moving else { return }
         panel.ignoresMouseEvents = !moving
-        panel.isMovableByWindowBackground = moving
-        panel.backgroundColor = moving ? NSColor.white.withAlphaComponent(0.10) : .clear
+        panel.level = moving ? Self.movingLevel : Self.restingLevel
+        panel.backgroundColor = moving ? NSColor(white: 0, alpha: 0.01) : .clear
     }
 
     private func applyRate() {
@@ -236,5 +247,17 @@ final class DeskHostView: NSView {
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         widget.root.setContentsScaleRecursively(window?.backingScaleFactor ?? 2)
+    }
+
+    /// The helper is never the active app, so every click is a first click;
+    /// without this the first one is swallowed and nothing drags.
+    override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
+        true
+    }
+
+    /// Reached only while moving (the window ignores the mouse otherwise):
+    /// the press drags the window, and windowDidMove saves where it lands.
+    override func mouseDown(with event: NSEvent) {
+        window?.performDrag(with: event)
     }
 }
