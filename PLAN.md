@@ -265,6 +265,11 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
    - **Diagnostics:** Copy Diagnostics now lists why each display's panel last showed or hid.
    - **Not fixed, Thaw's:** a hidden item can keep its slot in the menu bar, an empty gap. Seen with Spotlight beside Notion Calendar, under Standard hiding. Thaw issue #1596 reports the same under Native hiding after switching desktops.
 
+11. **Hang after waking from sleep (2026-11-18), fixed in 0.2.4.**
+   - **The deadlock:** Thaw probes the menu bar with Accessibility hit tests off the main thread. One landed on the left-side panel and was served in-process while holding Accessibility's lock, and the panel's SwiftUI waited for the main thread. The main thread, in Thaw's menu bar read after wake, was waiting for that lock.
+   - **The fix:** `MenubarLeftBarPanel` answers hit tests itself, `nonisolated`, without touching SwiftUI.
+   - **Diagnosing hangs:** `sample <pid> 5` shows such stacks.
+
 ## Before Phase 2: AeroSpace (you set it up)
 
 - Install it with `brew install --cask nikitabobko/tap/aerospace` and grant it Accessibility.

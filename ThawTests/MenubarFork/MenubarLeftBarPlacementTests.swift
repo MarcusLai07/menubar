@@ -5,6 +5,7 @@
 //  Copyright (Thaw) © 2026 Toni Förster
 //  Licensed under the GNU GPLv3
 
+import AppKit
 import CoreGraphics
 import Testing
 @testable import Thaw
@@ -68,5 +69,16 @@ struct MenubarLeftBarPlacementTests {
             screenFrame: monitor, menuBarHeight: 30, appMenusMaxX: 300, notchMinX: nil, distance: 1400, fullWidth: 200, compactWidth: 80
         ))
         #expect(placed.frame.maxX == 1280, "Past the middle would reach the right side's items")
+    }
+
+    @Test("The panel answers an Accessibility hit test off the main thread, by itself")
+    @MainActor
+    func hitTestOffMainThread() async {
+        let panel = MenubarLeftBarPanel(contentRect: CGRect(x: 0, y: 0, width: 100, height: 30), styleMask: [.borderless], backing: .buffered, defer: true)
+        let id = ObjectIdentifier(panel)
+        let answeredItself = await Task.detached {
+            (panel.accessibilityHitTest(NSPoint(x: 10, y: 10)) as AnyObject?).map(ObjectIdentifier.init) == id
+        }.value
+        #expect(answeredItself)
     }
 }

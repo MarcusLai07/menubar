@@ -228,7 +228,7 @@ final class MenubarLeftBar {
     }
 
     private func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        let panel = MenubarLeftBarPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         // Above the menu bar and Thaw's tint (both lower), below the menus that open from it.
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
@@ -262,6 +262,21 @@ final class MenubarLeftBar {
             self?.shades[display] = shade == .light ? .darkAqua : .aqua
             self?.panels[display]?.appearance = NSAppearance(named: shade == .light ? .darkAqua : .aqua)
         }
+    }
+}
+
+/// The left side's panel, which answers Accessibility hit tests itself.
+///
+/// Thaw probes the menu bar with Accessibility hit tests off the main thread,
+/// to find macOS's overflow arrow. A probe that lands on this panel is served
+/// in this process, on that thread, while it holds Accessibility's lock, and
+/// SwiftUI's hit test inside the panel waits for the main thread. When the main
+/// thread is itself waiting for that lock, as during Thaw's menu bar read after
+/// waking from sleep, neither moves again and Menubar stops responding. So the
+/// probe stops at the window, without touching SwiftUI or the main thread.
+final class MenubarLeftBarPanel: NSPanel {
+    nonisolated override func accessibilityHitTest(_: NSPoint) -> Any? {
+        self
     }
 }
 
