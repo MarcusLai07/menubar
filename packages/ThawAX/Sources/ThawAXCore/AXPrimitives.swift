@@ -146,6 +146,23 @@ public enum AXPrimitives {
         return CGRect(origin: origin, size: size)
     }
 
+    /// The window server's ID for a window element, read with the private _AXUIElementGetWindow, or nil when that
+    /// call is missing or fails.
+    public static func windowID(of element: AXUIElement) -> CGWindowID? {
+        guard let getWindow = getWindowFunction else { return nil }
+        var windowID: CGWindowID = 0
+        guard getWindow(element, &windowID) == .success, windowID != 0 else { return nil }
+        return windowID
+    }
+
+    private typealias GetWindowFunction = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+
+    /// Looked up once in the loaded frameworks: ApplicationServices exports it, but no header declares it.
+    private static let getWindowFunction: GetWindowFunction? = {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow") else { return nil }
+        return unsafeBitCast(symbol, to: GetWindowFunction.self)
+    }()
+
     /// The element's top-left corner, or nil when it did not answer with a point.
     public static func position(of element: AXUIElement, messagingTimeout: Float = defaultMessagingTimeout) -> CGPoint? {
         AXUIElementSetMessagingTimeout(element, messagingTimeout)

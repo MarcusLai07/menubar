@@ -54,12 +54,19 @@ public enum MenuBarAgentWindow {
         return entries
     }
 
-    /// Which of the agent's windows is the bar of display: the first whose middle lies on it. A nil frame matches
-    /// none. Apple documents no window order, and on the one Mac checked the first was not the main display's.
-    public static func windowIndex(onDisplay display: CGRect, among frames: [CGRect?]) -> Int? {
-        frames.firstIndex { frame in
-            frame.map { display.contains(CGPoint(x: $0.midX, y: $0.midY)) } ?? false
+    /// Which of the agent's windows is the bar of display: of those whose middle lies on it, the one with the highest
+    /// window ID, else the first. A nil frame matches none. Apple documents no window order, and on the one Mac checked
+    /// the first was not the main display's.
+    ///
+    /// A display with several desktops has a bar for each, and they redraw at different moments: on a display with
+    /// three, one was a quarter of a second behind another. ScreenCapture.captureMenuBarHostingWindowAsync photographs
+    /// the one with the highest window ID, so where items are drawn has to be read from that one too.
+    public static func windowIndex(onDisplay display: CGRect, among frames: [CGRect?], windowIDs: [CGWindowID?] = []) -> Int? {
+        let onDisplay = frames.indices.filter { index in
+            frames[index].map { display.contains(CGPoint(x: $0.midX, y: $0.midY)) } ?? false
         }
+        guard windowIDs.count == frames.count, onDisplay.allSatisfy({ windowIDs[$0] != nil }) else { return onDisplay.first }
+        return onDisplay.max { (windowIDs[$0] ?? 0) < (windowIDs[$1] ?? 0) }
     }
 
     /// The process that owns the item inside one child of the window.
@@ -96,7 +103,9 @@ public extension AXPrimitives {
             let agent = AXUIElementCreateApplication(agentPID)
             AXUIElementSetMessagingTimeout(agent, messagingTimeout)
             let windows = copyAttribute(agent, kAXWindowsAttribute) as? [AXUIElement] ?? []
-            let index = display.map { MenuBarAgentWindow.windowIndex(onDisplay: $0, among: windows.map(frame(of:))) } ?? windows.indices.first
+            let index = display.map {
+                MenuBarAgentWindow.windowIndex(onDisplay: $0, among: windows.map(frame(of:)), windowIDs: windows.map(windowID(of:)))
+            } ?? windows.indices.first
             guard let window = index.map({ windows[$0] }) else {
                 return nil
             }

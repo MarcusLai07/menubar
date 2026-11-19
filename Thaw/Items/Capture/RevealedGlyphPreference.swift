@@ -31,7 +31,7 @@ extension MenuBarItemImageCache {
     ) -> MenuBarItemGlyphCapture {
         let isStale = oldPictureIsStale(existing, itemWidths: [recordedItemWidth, listedItemWidth])
         let preferred = preferredCachedImage(existing: existing, candidate: candidate, oldPictureIsStale: isStale)
-        guard preferred.cgImage === candidate.cgImage, !existing.isEffectivelyBlank, !CaptureIndicatorGuard.showsIndicator(existing.cgImage), !CaptureIndicatorGuard.isCutBothSides(existing) else { return preferred }
+        guard preferred.cgImage === candidate.cgImage, !existing.isEffectivelyBlank, !CaptureIndicatorGuard.showsIndicator(existing.cgImage), !CaptureIndicatorGuard.isStraddle(existing) else { return preferred }
         if isLeadingCut(candidate, of: existing) || isNewlyClipped(candidate, comparedTo: existing) {
             return existing
         }

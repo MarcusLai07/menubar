@@ -18,9 +18,12 @@ nonisolated struct DrawnSeating: Sendable {
 
     /// The candidates at their drawn seats, for those drawn away from the frame they report. One that no
     /// crop is safe for (DrawnSeats.occupied) is left out and rejected into pass, keeping its picture.
+    /// Those moved onto a seat whose pixels were still changing when settlingPixels gave up are left out too; see
+    /// holdingStill(_:settle:rejectingInto:).
     mutating func seat(
         _ candidates: [(item: MenuBarItem, bounds: CGRect)],
         using reader: any MenuBarCaptureReading,
+        settlingPixels: @escaping PixelWait = waitForPixels,
         rejectingInto pass: inout MenuBarItemImageCache.CapturePass
     ) async -> [(item: MenuBarItem, bounds: CGRect)] {
         guard isOn else { return candidates }
@@ -42,7 +45,45 @@ nonisolated struct DrawnSeating: Sendable {
                 seated.append((item, bounds))
             }
         }
-        return seated
+        let displayID = displayID
+        return await holdingStill(seated, settle: { await settlingPixels($0, displayID, reader) }, rejectingInto: &pass)
+    }
+
+    /// Waits for the pixels at frames of a display's hosting window to hold still.
+    typealias PixelWait = @Sendable ([CGRect], CGDirectDisplayID, any MenuBarCaptureReading) async -> RevealCaptureSession.PixelSettle
+
+    /// The PixelWait a live crop uses: the reveal's own wait, on the hosting window it photographs.
+    static let waitForPixels: PixelWait = { frames, displayID, reader in
+        await RevealCaptureSession.waitForSettledPixels {
+            await reader.hostingCapture(displayID: displayID).map { RevealCaptureSession.pixelFingerprint(of: frames, in: $0) }
+        }
+    }
+
+    /// The candidates, less those moved onto a drawn seat whose pixels were still changing when settle gave up; those
+    /// are rejected into pass and keep their pictures.
+    ///
+    /// MenuBarAgent reports a seat as soon as the bar changes, but draws the item there over the next 0.3 to 0.45 s
+    /// (measured 2026-11-19, macOS 27.2). A crop cut at the seat sooner holds the end of one icon and the start of the
+    /// next, and the check after the screenshot can't tell, because it reads the same seats. The pixel wait before the
+    /// crop watched the frames the apps report, not these seats, so this one watches the seats.
+    func holdingStill(
+        _ candidates: [(item: MenuBarItem, bounds: CGRect)],
+        settle: ([CGRect]) async -> RevealCaptureSession.PixelSettle,
+        rejectingInto pass: inout MenuBarItemImageCache.CapturePass
+    ) async -> [(item: MenuBarItem, bounds: CGRect)] {
+        let moved = candidates.filter { reportedBounds[$0.item.uniqueIdentifier] != nil }
+        guard isOn, !moved.isEmpty else { return candidates }
+        let settled = await settle(moved.map(\.bounds))
+        let changing = Set(moved.indices.filter { settled.mayBeChanging(at: $0) }.map { moved[$0].item.uniqueIdentifier })
+        guard !changing.isEmpty else { return candidates }
+        return candidates.filter { item, bounds in
+            guard changing.contains(item.uniqueIdentifier) else { return true }
+            MenuBarItemImageCache.diagLog.debug(
+                "axBoundsCapture: \(item.logString) is still being drawn at its seat \(bounds); keeping its prior image"
+            )
+            pass.reject(item, .keepPrior)
+            return false
+        }
     }
 
     /// The candidates at the frames they report, which is what their apps are asked about.

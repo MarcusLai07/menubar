@@ -527,6 +527,46 @@ struct MenuBarItemCaptureFallbackTests {
         #expect(result.invalidatedTags.isEmpty)
     }
 
+    @Test("An item moved onto its drawn seat waits for the pixels there, not at the frame it reports")
+    func movedItemWaitsForPixelsAtItsSeat() async throws {
+        let item = makeItem()
+        let watched = Watched()
+        let reader = try CaptureFixture(hosting: makeCapture(opaque: false, glyphX: 996), strip: nil, drawn: Self.drawnToTheLeft)
+        let result = await capture(item, using: reader, seatsOnDrawnBar: true) { frames in
+            watched.frames = frames
+            return .settled
+        }
+
+        #expect(watched.frames == [CGRect(x: 988, y: 4.5, width: 24, height: 24)], "The seat, 12 points left of the reported frame")
+        #expect(result.captured[item.tag] != nil)
+    }
+
+    @Test("An item moved onto a seat still being drawn keeps its prior image, and no screenshot is taken for it")
+    func seatStillBeingDrawnKeepsPriorImage() async throws {
+        let item = makeItem()
+        let reader = try CaptureFixture(hosting: makeCapture(opaque: false, glyphX: 996), strip: nil, drawn: Self.drawnToTheLeft)
+        let result = await capture(item, using: reader, seatsOnDrawnBar: true) { _ in .changing([0]) }
+
+        #expect(result.captured.isEmpty)
+        #expect(result.unreadable.map(\.tag) == [item.tag])
+        #expect(result.invalidatedTags.isEmpty)
+        #expect(await reader.captures.isEmpty)
+    }
+
+    @Test("An item drawn where it reports doesn't wait for pixels")
+    func itemInPlaceDoesNotWait() async throws {
+        let item = makeItem()
+        let watched = Watched()
+        let reader = try CaptureFixture(hosting: makeCapture(opaque: false), strip: nil, drawn: Self.drawnInPlace)
+        let result = await capture(item, using: reader, seatsOnDrawnBar: true) { frames in
+            watched.frames = frames
+            return .changing([0])
+        }
+
+        #expect(watched.frames == nil)
+        #expect(result.captured[item.tag] != nil)
+    }
+
     @Test("An item whose app lists a second item is not moved onto the one that is drawn")
     func siblingIsNotMovedOntoTheDrawnItem() async throws {
         let item = makeItem()
@@ -590,14 +630,19 @@ struct MenuBarItemCaptureFallbackTests {
         #expect(result.invalidatedTags.isEmpty)
     }
 
+    /// - Parameter settle: What the wait for pixels at a drawn seat finds; settled unless a test says otherwise. The
+    ///   live wait runs on the wall clock with a one-second budget, which a full test run can use up before it reads
+    ///   the fixture's screenshots.
     private func capture(
         _ item: MenuBarItem,
         using reader: CaptureFixture,
         validateFreshBounds: Bool = false,
         concealedIdentifiers: Set<String> = [],
-        seatsOnDrawnBar: Bool = false
+        seatsOnDrawnBar: Bool = false,
+        settle: @escaping @Sendable ([CGRect]) -> RevealCaptureSession.PixelSettle = { _ in .settled }
     ) async -> MenuBarItemImageCache.CapturePass {
-        let cropper = AXBoundsCropper(screenIsLocked: { false }, captureIsAllowed: { false })
+        var cropper = AXBoundsCropper(screenIsLocked: { false }, captureIsAllowed: { false })
+        cropper.settlePixels = { frames, _, _ in settle(frames) }
         let request = AXBoundsCropper.Request(
             items: [(item, item.bounds)], displayID: 42,
             validateFreshBounds: validateFreshBounds, concealedIdentifiers: concealedIdentifiers,
@@ -636,6 +681,11 @@ struct MenuBarItemCaptureFallbackTests {
             busyBackground: busyBackground
         )
     }
+}
+
+/// What a test's pixel wait was asked to watch.
+final class Watched: @unchecked Sendable {
+    var frames: [CGRect]?
 }
 
 /// Holds one fixture source mid-acquisition until the test releases it.

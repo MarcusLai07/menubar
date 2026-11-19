@@ -301,6 +301,12 @@ extension MenuBarItemImageCache {
     @MainActor
     @discardableResult
     func mergeDiskCaptures(_ loaded: [MenuBarItemTag: MenuBarItemGlyphCapture]) -> Int {
+        // Menubar fork: drops cut pictures as they load. The drop at launch runs before this lazy load, so it found none.
+        let cut = Set(EarlierBuildPictures.cutKeys(in: loaded))
+        if !cut.isEmpty {
+            MenuBarItemImageCache.diagLog.info("Dropped \(cut.count) cut picture(s) from the saved file as it loaded")
+        }
+        let loaded = loaded.filter { !cut.contains($0.key) }
         let gapFill = Self.diskGapFillSelections(
             loaded: loaded,
             cachedTags: capturesByTag.keys

@@ -43,6 +43,8 @@ nonisolated struct AXBoundsCropper: Sendable {
     let screenIsLocked: @Sendable () -> Bool
     /// Whether a capture asked for now would run; false while no Thaw surface is open.
     let captureIsAllowed: @Sendable () -> Bool
+    /// Waits for the pixels where a crop moved onto a drawn seat will be cut. See DrawnSeating.holdingStill.
+    var settlePixels = DrawnSeating.waitForPixels
     /// Displays whose hosting-window capture already failed since it last
     /// succeeded, so the repeats log at debug instead of warning.
     fileprivate let hostingFailureWarnedDisplays = OSAllocatedUnfairLock<Set<CGDirectDisplayID>>(initialState: [])
@@ -115,7 +117,7 @@ nonisolated struct AXBoundsCropper: Sendable {
         )
         pass.rejectImplausible(implausible, concealedIdentifiers: request.concealedIdentifiers)
         var seating = DrawnSeating(isOn: request.seatsOnDrawnBar, displayID: request.displayID)
-        let candidates = await seating.seat(reported, using: reader, rejectingInto: &pass)
+        let candidates = await seating.seat(reported, using: reader, settlingPixels: settlePixels, rejectingInto: &pass)
         guard !screenIsLocked() else { return CapturePass() }
         guard !candidates.isEmpty else {
             // Says which test failed: no app-menu edge refuses every icon, a stale edge refuses those left of it.

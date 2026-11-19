@@ -18,11 +18,12 @@ import MenuBarModel
 /// to recognise, so a capture with it in some item's crop is turned back
 /// whole, and each item keeps the picture it had.
 ///
-/// The bar also shifts the other way: read while the indicator shows, but
-/// photographed without it. Then no crop holds the pill, and every crop sits
-/// the indicator's width off its item, holding the end of one icon and the
-/// start of the next (seen 2026-11-19 on every hidden item but Wi-Fi). A
-/// capture where most crops run into both of their sides is turned back too.
+/// Crops that sit a fixed distance off their items, holding the end of one icon
+/// and the start of the next, are turned back too (isShifted(_:), isStraddle(_:)).
+/// They were first put down to the indicator, but the indicator sits right of
+/// Wi-Fi, whose picture was never cut. They came from positions and pixels read
+/// from two different desktops' bars; DrawnSeating says how that was fixed. These
+/// checks stay as a backstop.
 nonisolated enum CaptureIndicatorGuard {
     /// The pill's colour, about RGB 116, 124, 244, measured on macOS 27.2.
     static let indicatorRed = 116
@@ -199,8 +200,9 @@ nonisolated enum CaptureIndicatorGuard {
 }
 
 /// Saved pictures that are cut: an earlier build's that run into a side of
-/// their crop, and any build's that run into both sides (a shifted capture,
-/// see CaptureIndicatorGuard).
+/// their crop, and any build's that hold the ends of two icons (see
+/// CaptureIndicatorGuard.isStraddle(_:)). An icon that fills its crop from
+/// side to side has no gap in it and stays.
 ///
 /// Thaw keeps a hidden item's picture from an earlier build until it takes a
 /// new one. Before beta 7 it saved pictures cut off mid-slide, and Capture
@@ -225,7 +227,7 @@ enum EarlierBuildPictures {
 
     nonisolated static func cutKeys<Key: Hashable>(in captures: [Key: MenuBarItemGlyphCapture]) -> [Key] {
         captures.compactMap { key, capture in
-            if CaptureIndicatorGuard.isCutBothSides(capture) {
+            if CaptureIndicatorGuard.isStraddle(capture) {
                 return key // pieces of two icons, whichever build took it
             }
             guard capture.isFromEarlierBuild else { return nil }

@@ -55,6 +55,26 @@ struct MenuBarAgentWindowTests {
     }
 
     @Test
+    func `of a display's bars, one per desktop, picks the one with the highest window ID, as the capture does`() {
+        let main = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let bar = CGRect(x: 0, y: 0, width: 1920, height: 30)
+        let other = CGRect(x: 1920, y: 64, width: 1470, height: 33)
+        // As read on 2026-11-19: three desktops on the main display, CG windows 24896 to 24898, the capture took 24898.
+        let frames: [CGRect?] = [bar, bar, bar, other]
+        #expect(MenuBarAgentWindow.windowIndex(onDisplay: main, among: frames, windowIDs: [24896, 24897, 24898, 24936]) == 2)
+        #expect(MenuBarAgentWindow.windowIndex(onDisplay: main, among: frames, windowIDs: [24898, 24896, 24897, 24936]) == 0)
+    }
+
+    @Test
+    func `without every window ID on the display, picks the first bar there`() {
+        let main = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let bar = CGRect(x: 0, y: 0, width: 1920, height: 30)
+        #expect(MenuBarAgentWindow.windowIndex(onDisplay: main, among: [bar, bar], windowIDs: [5, nil]) == 0)
+        #expect(MenuBarAgentWindow.windowIndex(onDisplay: main, among: [bar, bar]) == 0)
+        #expect(MenuBarAgentWindow.windowIndex(onDisplay: main, among: [bar, bar], windowIDs: [9]) == 0)
+    }
+
+    @Test
     func `finds no window for a display without a bar, or among frames that could not be read`() {
         let main = CGRect(x: 0, y: 0, width: 1920, height: 1080)
         #expect(MenuBarAgentWindow.windowIndex(onDisplay: main, among: [CGRect(x: -2048, y: 0, width: 2048, height: 30)]) == nil)

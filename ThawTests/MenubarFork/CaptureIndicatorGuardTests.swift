@@ -249,4 +249,23 @@ struct CaptureIndicatorGuardTests {
         #expect(CaptureIndicatorGuard.widestInnerGap(spotlight.cgImage) == 13)
         #expect(CaptureIndicatorGuard.isStraddle(spotlight))
     }
+
+    @Test("A saved icon that fills its crop edge to edge is not taken for two icons, and a blank doesn't replace it")
+    func savedEdgeToEdgeIconStays() throws {
+        let saved = try edgeToEdge()
+        let blank = try MenuBarItemGlyphCapture(cgImage: picture { _ in }, scale: 2)
+        #expect(MenuBarItemImageCache.preferredCachedImage(existing: saved, candidate: blank).cgImage === saved.cgImage)
+        #expect(MenuBarItemImageCache.preferredRevealedImage(existing: saved, candidate: blank).cgImage === saved.cgImage)
+        #expect(EarlierBuildPictures.cutKeys(in: ["calendar": saved]).isEmpty)
+    }
+
+    @Test("A picture of two icons' ends in the saved file isn't loaded, so it can't come back at every launch")
+    func savedStraddleIsNotLoaded() throws {
+        let cache = MenuBarItemImageCache()
+        let claude = MenuBarItemTag(namespace: .string("com.anthropic.claudefordesktop"), title: "Item-0")
+        let planner = MenuBarItemTag(namespace: .string("com.marcuslai.Planner"), title: "Calendar")
+        #expect(try cache.mergeDiskCaptures([claude: straddle(), planner: centred()]) == 1)
+        #expect(cache.capturesByTag[claude] == nil)
+        #expect(cache.capturesByTag[planner] != nil)
+    }
 }
