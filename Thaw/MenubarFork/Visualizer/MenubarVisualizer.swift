@@ -29,6 +29,8 @@ final class MenubarVisualizer {
     static let desktopKey = "menubarVisualizerDesktop"
     static let desktopColoursKey = "menubarVisualizerDesktopColours"
     static let movingKey = "menubarVisualizerMoving"
+    /// The latest places chosen in Settings' map for the desktop widgets.
+    static let placesKey = "menubarVisualizerPlaces"
 
     @ObservationIgnored private weak var widgets: MenubarWidgets?
     @ObservationIgnored private var isShown = false
@@ -136,8 +138,24 @@ final class MenubarVisualizer {
             colour: colour,
             desktop: desktopWidgets,
             desktopColours: desktopColours,
-            isMoving: isMovingDesktopWidgets
+            isMoving: isMovingDesktopWidgets,
+            places: Self.places
         )
+    }
+
+    static var places: MenubarVisualizerPlaces? {
+        UserDefaults.standard.data(forKey: placesKey).flatMap { try? JSONDecoder().decode(MenubarVisualizerPlaces.self, from: $0) }
+    }
+
+    /// Asks the helper to move widget to frame, from Settings' map. The main
+    /// app hears the change and sends it on in the widget snapshot.
+    static func requestPlace(_ widget: MenubarVisualizerDeskWidget, frame: CGRect) {
+        // Milliseconds: always new, even after the stored request is cleared.
+        let serial = Int(Date().timeIntervalSince1970 * 1000)
+        let request = MenubarVisualizerPlaces(serial: serial, frames: [widget.rawValue: NSStringFromRect(frame)])
+        if let data = try? JSONEncoder().encode(request) {
+            UserDefaults.standard.set(data, forKey: placesKey)
+        }
     }
 
     private static func read<Value: RawRepresentable<String>>(_ key: String) -> Value? {
@@ -156,6 +174,7 @@ final class MenubarVisualizer {
             observe(\.menubarVisualizerDesktop),
             observe(\.menubarVisualizerDesktopColours),
             observe(\.menubarVisualizerMoving),
+            observe(\.menubarVisualizerPlaces),
             observe(\.menubarThemeWidgetColors),
         ]
         applyState()
@@ -230,6 +249,10 @@ extension UserDefaults {
 
     @objc dynamic var menubarVisualizerMoving: Bool {
         bool(forKey: MenubarVisualizer.movingKey)
+    }
+
+    @objc dynamic var menubarVisualizerPlaces: Data? {
+        data(forKey: MenubarVisualizer.placesKey)
     }
 
     @objc dynamic var menubarThemeWidgetColors: Data? {

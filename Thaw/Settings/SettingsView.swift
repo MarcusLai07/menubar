@@ -267,7 +267,7 @@ struct SettingsView: View {
             ThawAboutPane(updatesManager: appState.updatesManager)
         case .scripts:
             ScriptsSettingsPane()
-        case .menubarWidgets: MenubarWidgetsSettingsPane()
+        case .menubarWidgets, .menubarDesktopWidgets: MenubarForkSettingsPane(pane: navigationState.settingsNavigationIdentifier)
         }
     }
 }

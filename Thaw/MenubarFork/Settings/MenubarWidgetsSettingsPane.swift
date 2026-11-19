@@ -8,9 +8,10 @@
 import SwiftUI
 import ThawUI
 
-/// Settings › Widgets: Menubar's own widgets, each added or removed and
-/// placed on the left, at a set spot past the app menus, or on the right
-/// with the menu bar's items, as in StableBar.
+/// Settings › Menubar Widgets: Menubar's own menu bar widgets, each added or
+/// removed and placed on the left, at a set spot past the app menus, or on
+/// the right with the menu bar's items, as in StableBar. The desktop widgets
+/// have their own page, Desktop Widgets.
 struct MenubarWidgetsSettingsPane: View {
     @Bindable private var workspaces = MenubarFork.desktops
     @Bindable private var lights = MenubarFork.lights
@@ -57,18 +58,18 @@ struct MenubarWidgetsSettingsPane: View {
     }
 
     /// Live bars for what the Mac is playing, in the menu bar (right side
-    /// only: the helper draws them in its own item) and on the desktop.
+    /// only: the helper draws them in its own item). Its desktop widgets are
+    /// on the Desktop Widgets page.
     private var visualizerSection: some View {
         ThawSection("Visualizer") {
             Toggle("In the menu bar", isOn: $visualizer.isEnabled)
                 .annotation(
-                    "Live bars for whatever your Mac is playing, with the menu bar's items. Everything rests when nothing plays.",
+                    "Live bars for whatever your Mac is playing, with the menu bar's items. Everything rests when nothing plays. Its bigger widgets for the desktop are in Desktop Widgets.",
                     more: "macOS asks once to let Visualizer record system audio. The sound is only measured in memory: it's never recorded, played or sent anywhere."
                 )
             if visualizer.isEnabled {
                 visualizerMenuBarControls
             }
-            visualizerDesktopControls
         }
     }
 
@@ -87,37 +88,6 @@ struct MenubarWidgetsSettingsPane: View {
         }
         .pickerStyle(.menu)
         .annotation("The accent is your theme's, or the system's without one.")
-    }
-
-    /// The prototype's widgets, behind your windows and under the desktop icons.
-    @ViewBuilder
-    private var visualizerDesktopControls: some View {
-        LabeledContent("On the desktop") {
-            HStack(spacing: 12) {
-                ForEach(MenubarVisualizerDeskWidget.allCases) { widget in
-                    Toggle(widget.title, isOn: Binding(
-                        get: { visualizer.desktopWidgets.contains(widget) },
-                        set: { isOn in
-                            if isOn {
-                                visualizer.desktopWidgets.insert(widget)
-                            } else {
-                                visualizer.desktopWidgets.remove(widget)
-                            }
-                        }
-                    ))
-                    .toggleStyle(.checkbox)
-                }
-            }
-        }
-        .annotation("Bigger widgets that sit on your wallpaper, behind every window, on every desktop. They pause while covered.")
-        if !visualizer.desktopWidgets.isEmpty {
-            Picker("Desktop colours", selection: $visualizer.desktopColours) {
-                ForEach(MenubarVisualizerDeskColours.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.menu)
-            Toggle("Move desktop widgets", isOn: $visualizer.isMovingDesktopWidgets)
-                .annotation("Drag them where you want, then turn this off so clicks go through to the desktop again.")
-        }
     }
 
     /// Where the left-side widgets sit, the same on every display.

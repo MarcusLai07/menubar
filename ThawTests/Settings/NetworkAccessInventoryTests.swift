@@ -44,12 +44,18 @@ struct NetworkAccessInventoryTests {
         "Thaw/System/Updates.swift",
         // Menubar fork: its release check and download, listed on the Privacy pane with its switch.
         "Thaw/MenubarFork/Updates/MenubarGitHub.swift",
+        // Menubar fork: the Service Status and Connection desktop widgets, listed on the
+        // Privacy pane while they're on (MenubarPrivacyNetworkNote).
+        "Thaw/MenubarFork/Desk/ServiceStatusWidget.swift",
+        "Thaw/MenubarFork/Desk/ConnectionProbes.swift",
     ]
 
     /// Passive route observation, documented separately from outbound requests.
     /// Allow only this token; adding a network client to the sampler still fails.
     private static let localPathMonitors: Set<String> = [
         "packages/ThawWidgets/Sources/WidgetsCore/StatusIconLiveSampler.swift",
+        // Menubar fork: Connection checks again when the network changes.
+        "Thaw/MenubarFork/Desk/ConnectionCheckWidget.swift",
     ]
 
     private static var repositoryRoot: URL {

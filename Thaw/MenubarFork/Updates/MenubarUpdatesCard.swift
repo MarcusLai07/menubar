@@ -159,10 +159,16 @@ struct MenubarUpdatesCard: View {
     }
 }
 
-/// The Privacy pane's network section in the fork: the update check is
-/// Menubar's only network call.
+/// The Privacy pane's network section in the fork: the update check, and
+/// the desktop widgets that go online while they're on.
 struct MenubarPrivacyNetworkNote: View {
     @AppStorage(MenubarUpdates.automaticKey) private var checksAutomatically = true
+    @AppStorage(MenubarDesk.serviceStatusKey) private var showsServiceStatus = false
+    @AppStorage(MenubarDesk.connectionKey) private var showsConnection = false
+
+    private var widgetsGoOnline: Bool {
+        showsServiceStatus || showsConnection
+    }
 
     var body: some View {
         if let repository = MenubarUpdateChannel.repository, MenubarUpdateChannel.currentVersion != nil {
@@ -170,10 +176,33 @@ struct MenubarPrivacyNetworkNote: View {
                 Text("Check for Menubar updates every day")
             }
             .annotation {
-                Text("Asks api.github.com for the newest release of \(repository), and downloads it from GitHub when you install it. The requests carry the GitHub CLI's sign-in, because the repository is private. Checking now and installing, in About, happen only when you click them. Nothing else goes out.")
+                Text("Asks api.github.com for the newest release of \(repository), and downloads it from GitHub when you install it. The requests carry the GitHub CLI's sign-in, because the repository is private. Checking now and installing, in About, happen only when you click them.")
             }
-        } else {
+        } else if !widgetsGoOnline {
             Text("This build of \(Constants.displayName) makes no network calls.")
+                .foregroundStyle(ThawInk.supporting)
+        }
+        if showsServiceStatus {
+            LabeledContent("Service Status") {
+                Text("On the desktop").foregroundStyle(ThawInk.supporting)
+            }
+            .annotation {
+                Text("Reads the public status page of each service you pick, every five minutes while you can see it, with no cookies or sign-in.")
+            }
+        }
+        if showsConnection {
+            LabeledContent("Connection") {
+                Text("On the desktop").foregroundStyle(ThawInk.supporting)
+            }
+            .annotation {
+                Text("Every 30 seconds while you can see it: a ping to your router, a question about apple.com to your DNS server, and a visit to captive.apple.com, the page macOS itself loads to spot Wi-Fi sign-in pages.")
+            }
+        }
+        if widgetsGoOnline {
+            Text("Nothing else goes out. Turn the desktop widgets off in Desktop Widgets.")
+                .foregroundStyle(ThawInk.supporting)
+        } else if MenubarUpdateChannel.repository != nil {
+            Text("Nothing else goes out.")
                 .foregroundStyle(ThawInk.supporting)
         }
     }

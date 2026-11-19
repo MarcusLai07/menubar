@@ -69,6 +69,17 @@ nonisolated struct MenubarVisualizerOptions: Codable, Equatable {
     var desktopColours: String?
     /// While true, the desktop widgets can be dragged.
     var moving: Bool?
+    /// Places chosen in Settings; the helper moves the widgets once per serial.
+    var places: MenubarVisualizerPlaces?
+}
+
+/// Desktop widget places chosen in Settings. Must match the helper's copy (VisualizerItem.swift).
+nonisolated struct MenubarVisualizerPlaces: Codable, Equatable {
+    /// New for each request, so a request is applied once and a widget the
+    /// person drags afterwards isn't put back.
+    var serial: Int
+    /// Each widget's frame ("bars", "ring" or "wave"), as NSStringFromRect writes it.
+    var frames: [String: String]
 }
 
 /// What the Menubar fork shows in one of its own items. Must match the

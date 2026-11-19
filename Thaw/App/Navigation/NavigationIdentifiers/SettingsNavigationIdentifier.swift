@@ -15,8 +15,9 @@ enum SettingsNavigationIdentifier: String, @MainActor NavigationIdentifier {
     case thawBar = "Thaw Bar"
     case displays = "Displays"
     case menuBarAppearance = "Menu Bar Appearance"
-    /// The Menubar fork's own page (Thaw/MenubarFork/Settings).
+    /// The Menubar fork's own pages (Thaw/MenubarFork/Settings and Desk).
     case menubarWidgets = "Menubar Widgets"
+    case menubarDesktopWidgets = "Desktop Widgets"
     case hotkeys = "Hotkeys"
     case profiles = "Profiles"
     case triggers = "Triggers"
@@ -48,6 +49,7 @@ enum SettingsNavigationIdentifier: String, @MainActor NavigationIdentifier {
         case .displays: "Displays"
         case .menuBarAppearance: "Appearance"
         case .menubarWidgets: "Menubar Widgets"
+        case .menubarDesktopWidgets: "Desktop Widgets"
         case .hotkeys: "Shortcuts"
         case .profiles: "Profiles"
         // Raw value stays "Automation" for thaw:// compatibility.
@@ -71,7 +73,8 @@ enum SettingsNavigationIdentifier: String, @MainActor NavigationIdentifier {
         case .thawBar: "Hidden items below the menu bar"
         case .displays: "Each display and Space"
         case .menuBarAppearance: "Colour, shape and borders"
-        case .menubarWidgets: "Workspaces and Mic & Camera, left or right"
+        case .menubarWidgets: "Workspaces, Mic & Camera and Visualizer, left or right"
+        case .menubarDesktopWidgets: "Cards, the timeline and the Visualizer on your desktop"
         case .hotkeys: "Keyboard shortcuts"
         case .profiles: "Saved layouts to switch between"
         case .triggers: "Show items when an app runs or an icon changes"
@@ -93,6 +96,7 @@ enum SettingsNavigationIdentifier: String, @MainActor NavigationIdentifier {
         case .displays: .systemSymbol("display")
         case .menuBarAppearance: .systemSymbol("swatchpalette")
         case .menubarWidgets: .systemSymbol("menubar.rectangle")
+        case .menubarDesktopWidgets: .systemSymbol("macwindow.on.rectangle")
         case .hotkeys: .systemSymbol("keyboard")
         case .profiles: .systemSymbol("person.crop.rectangle.stack")
         case .triggers: .systemSymbol("app.connected.to.app.below.fill")
@@ -115,7 +119,7 @@ extension SettingsNavigationIdentifier {
         case .general, .hotkeys, .profiles, .privacy: .teal
         case .triggers, .scripts, .widgets, .modules: .indigo
         case .tools, .about: .gray
-        case .menubarWidgets: .purple
+        case .menubarWidgets, .menubarDesktopWidgets: .purple
         }
     }
 }

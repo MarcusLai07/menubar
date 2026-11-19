@@ -19,6 +19,7 @@ enum MenubarFork {
     static let desktops = DesktopsStrip()
     static let lights = PrivacyLights()
     static let visualizer = MenubarVisualizer()
+    static let desk = MenubarDesk()
     static let leftBar = MenubarLeftBar()
     static let updates = MenubarUpdates()
 
@@ -57,6 +58,7 @@ enum MenubarFork {
         desktops.start(widgets: widgets)
         lights.start(widgets: widgets)
         visualizer.start(widgets: widgets)
+        desk.start(appState: appState)
         updates.start(appState: appState)
         // After Thaw's own onboarding and the widgets have started.
         Task { @MainActor [weak appState] in

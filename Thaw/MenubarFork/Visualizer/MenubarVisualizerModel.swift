@@ -128,6 +128,8 @@ nonisolated enum MenubarVisualizerModel {
         var desktop: Set<MenubarVisualizerDeskWidget>
         var desktopColours: MenubarVisualizerDeskColours
         var isMoving: Bool
+        /// The latest places chosen in Settings' map, if any.
+        var places: MenubarVisualizerPlaces?
 
         /// The helper is needed for the menu bar bars or any desktop widget.
         var isActive: Bool {
@@ -159,7 +161,8 @@ nonisolated enum MenubarVisualizerModel {
                 colour: settings.colour.rawValue,
                 desktop: MenubarVisualizerDeskWidget.allCases.filter(settings.desktop.contains).map(\.rawValue),
                 desktopColours: settings.desktopColours.rawValue,
-                moving: settings.isMoving
+                moving: settings.isMoving,
+                places: settings.places
             )
         )
     }

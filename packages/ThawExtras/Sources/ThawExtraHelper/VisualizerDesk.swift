@@ -64,6 +64,7 @@ final class VisualizerDesk {
     }
 
     func apply(_ options: MenubarVisualizerOptions?, colors: MenubarWidgetColors?) {
+        let moved = Self.takePlaces(options?.places)
         let wanted = Set((options?.desktop ?? []).compactMap(DeskWidgetKind.init(rawValue:)))
         // The accent is the theme's, for a dark desktop, or the system's.
         let accent = colors.flatMap { $0.resolve($0.accent, isDark: true) } ?? NSColor.controlAccentColor
@@ -84,7 +85,26 @@ final class VisualizerDesk {
                 window.setPalette(palette)
             }
             window.setMoving(isMoving)
+            if let frame = moved[window.kind] {
+                window.move(to: frame)
+            }
         }
+    }
+
+    static let placesSerialKey = "deskPlacesSerial"
+
+    /// Saves the places a new request holds, so windows opened later start
+    /// there too, and returns them. A request already applied returns none.
+    static func takePlaces(_ places: MenubarVisualizerPlaces?, defaults: UserDefaults = .standard) -> [DeskWidgetKind: CGRect] {
+        guard let places, places.serial != defaults.integer(forKey: placesSerialKey) else { return [:] }
+        defaults.set(places.serial, forKey: placesSerialKey)
+        var moved: [DeskWidgetKind: CGRect] = [:]
+        for (name, frame) in places.frames {
+            guard let kind = DeskWidgetKind(rawValue: name), NSRectFromString(frame).width > 0 else { continue }
+            defaults.set(frame, forKey: "deskFrame.\(name)")
+            moved[kind] = NSRectFromString(frame)
+        }
+        return moved
     }
 }
 
@@ -163,6 +183,11 @@ final class DeskWindow: NSObject, NSWindowDelegate {
         panel.orderOut(nil)
         panel.contentView = nil
         panel.close()
+    }
+
+    /// Puts the widget where Settings placed it; windowDidMove saves it.
+    func move(to frame: CGRect) {
+        panel.setFrame(CGRect(origin: frame.origin, size: kind.size), display: true)
     }
 
     func setPalette(_ palette: DeskPalette) {

@@ -24,7 +24,7 @@ enum SettingsSidebarPanes {
     }
 
     static let groups: [Group] = [
-        Group(heading: nil, panes: [.general, .menuBarLayout, .visibility, .menuBarAppearance, .menubarWidgets, .thawBar, .displays, .hotkeys]),
+        Group(heading: nil, panes: [.general, .menuBarLayout, .visibility, .menuBarAppearance, .menubarWidgets, .menubarDesktopWidgets, .thawBar, .displays, .hotkeys]),
         Group(
             heading: String(localized: "Modules", comment: "A heading in the settings sidebar, over the pages of the modules that are switched on. The same name as the Modules page."),
             panes: [.profiles, .scripts, .triggers, .widgets]

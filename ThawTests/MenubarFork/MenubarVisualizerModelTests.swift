@@ -37,6 +37,25 @@ struct MenubarVisualizerModelTests {
         #expect(snapshot.isHidden == false)
     }
 
+    @Test("Places chosen in Settings' map ride along in the snapshot")
+    func places() {
+        var withPlaces = settings(desktop: [.ring])
+        let request = MenubarVisualizerPlaces(serial: 7, frames: ["ring": "{{10, 20}, {320, 320}}"])
+        withPlaces.places = request
+        #expect(MenubarVisualizerModel.snapshot(withPlaces, themeColors: nil).visualizer?.places == request)
+        #expect(MenubarVisualizerModel.snapshot(settings(desktop: [.ring]), themeColors: nil).visualizer?.places == nil)
+    }
+
+    @Test("The app's sizes and first places for the desktop widgets fit the area")
+    func deskGeometry() {
+        let area = CGRect(x: 0, y: 25, width: 1440, height: 875)
+        for widget in MenubarVisualizerDeskWidget.allCases {
+            let frame = widget.defaultFrame(in: area)
+            #expect(area.contains(frame), "\(widget)")
+            #expect(frame.size == widget.deskSize)
+        }
+    }
+
     @Test("With only desktop widgets on, the helper runs but its menu bar item hides")
     func desktopOnly() {
         let onlyDesktop = settings(inMenuBar: false, desktop: [.ring])

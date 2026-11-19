@@ -6,5 +6,9 @@
 	     controls. Leaving it out keeps the free team from needing a 7-day profile. -->
 	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
+	<!-- The Timeline desktop widget reads the calendars. Under the hardened
+	     runtime, EventKit is refused without this. -->
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
 </dict>
 </plist>

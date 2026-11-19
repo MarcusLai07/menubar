@@ -37,6 +37,24 @@ struct VisualizerDeskTests {
         }
     }
 
+    @Test("Places chosen in Settings are saved and handed back once per request")
+    func placesFromSettings() throws {
+        let suite = "VisualizerDeskTests.places.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let request = MenubarVisualizerPlaces(serial: 42, frames: [
+            "ring": NSStringFromRect(CGRect(x: 100, y: 200, width: 320, height: 320)),
+            "nope": NSStringFromRect(CGRect(x: 1, y: 1, width: 1, height: 1)),
+            "wave": "garbage",
+        ])
+
+        let moved = VisualizerDesk.takePlaces(request, defaults: defaults)
+        #expect(moved == [.ring: CGRect(x: 100, y: 200, width: 320, height: 320)], "Unknown widgets and unreadable frames are skipped")
+        #expect(defaults.string(forKey: "deskFrame.ring") == request.frames["ring"], "Saved, so the widget opens there next time too")
+        #expect(VisualizerDesk.takePlaces(request, defaults: defaults).isEmpty, "The same request again moves nothing, so a widget dragged since stays")
+        #expect(VisualizerDesk.takePlaces(nil, defaults: defaults).isEmpty)
+    }
+
     @Test("A saved place is kept only while a display still shows it")
     func savedPlaces() {
         let screens = [CGRect(x: 0, y: 0, width: 1440, height: 900)]
