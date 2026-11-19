@@ -171,9 +171,27 @@ struct CaptureIndicatorGuardTests {
         }
     }
 
+    /// One icon whose ink fills its crop from side to side, with no gap.
+    private func edgeToEdge() throws -> MenuBarItemGlyphCapture {
+        try MenuBarItemGlyphCapture(cgImage: picture { context in
+            context.setFillColor(Self.white)
+            context.fill(CGRect(x: 0, y: 14, width: 54, height: 20))
+        }, scale: 2)
+    }
+
+    /// The start of an icon cut off by the right edge, with a margin on the left.
+    private func oneSided() throws -> MenuBarItemGlyphCapture {
+        try MenuBarItemGlyphCapture(cgImage: picture { context in
+            context.setFillColor(Self.white)
+            context.fill(CGRect(x: 36, y: 10, width: 18, height: 28))
+        }, scale: 2)
+    }
+
     @Test("One icon drawn edge to edge, or a minority of them, leaves the source alone")
     func fewEdgeToEdgeCropsPass() throws {
-        for pictures in try [[straddle(), centred(), centred()], [straddle(), straddle(), centred(), centred(), centred()]] {
+        #expect(try CaptureIndicatorGuard.isCutBothSides(edgeToEdge()))
+        #expect(try !CaptureIndicatorGuard.isStraddle(edgeToEdge()), "No empty band between two pieces")
+        for pictures in try [[edgeToEdge(), centred(), centred()], [edgeToEdge(), edgeToEdge(), centred(), centred(), centred()], [oneSided(), centred()]] {
             for (item, verdict) in CaptureIndicatorGuard.screened(crops(pictures), isIndicator: { _ in false }) {
                 guard case .cropped = verdict else {
                     Issue.record("\(item) should keep its crop")
@@ -194,5 +212,41 @@ struct CaptureIndicatorGuardTests {
         #expect(MenuBarItemImageCache.preferredRevealedImage(existing: saved, candidate: narrower).cgImage === narrower.cgImage)
         let captures = try ["claude": straddle(), "planner": centred()]
         #expect(EarlierBuildPictures.cutKeys(in: captures) == ["claude"])
+    }
+
+    @Test("A crop holding the ends of two icons is turned back on its own, with the one-sided slices beside it")
+    func straddleTurnsBackOnItsOwn() throws {
+        #expect(try CaptureIndicatorGuard.isStraddle(straddle()))
+        #expect(try !CaptureIndicatorGuard.isStraddle(centred()))
+        let alone = try CaptureIndicatorGuard.screened(crops([straddle()])) { _ in false }
+        guard case .rejected(.keepPrior) = alone[0].verdict else {
+            Issue.record("A source with one crop, and that one a straddle, keeps the prior picture")
+            return
+        }
+        let mixed = try CaptureIndicatorGuard.screened(crops([straddle(), oneSided(), centred(), centred()])) { _ in false }
+        for (item, verdict) in mixed.prefix(2) {
+            guard case .rejected(.keepPrior) = verdict else {
+                Issue.record("\(item) runs into a side of a shifted capture and should keep its prior picture")
+                continue
+            }
+        }
+        for (item, verdict) in mixed.suffix(2) {
+            guard case .cropped = verdict else {
+                Issue.record("\(item) is whole and should keep its crop")
+                continue
+            }
+        }
+    }
+
+    @Test("Spotlight's picture as Capture Hidden Items took it on a 1x display is a straddle")
+    func measuredStraddle() throws {
+        // 24 by 24 at 1x: the end of the keyboard icon in columns 0 to 6, the start of the magnifier from column 20.
+        let spotlight = try MenuBarItemGlyphCapture(cgImage: picture(width: 24, height: 24) { context in
+            context.setFillColor(Self.white)
+            context.fill(CGRect(x: 0, y: 8, width: 7, height: 8))
+            context.fill(CGRect(x: 20, y: 6, width: 4, height: 12))
+        }, scale: 1)
+        #expect(CaptureIndicatorGuard.widestInnerGap(spotlight.cgImage) == 13)
+        #expect(CaptureIndicatorGuard.isStraddle(spotlight))
     }
 }

@@ -168,6 +168,16 @@ struct ThawBarSettingsPane: View {
     /// The app-wide toggles: position lock and where clicked items open.
     @ViewBuilder
     private var appWideOptions: some View {
+        // Menubar fork: the bar on every display at once, including ones connected later.
+        Toggle(
+            "Use the \(Constants.displayName) Bar on every display",
+            isOn: Binding(
+                get: { displaySettings.usesThawBarOnEveryDisplay },
+                set: { displaySettings.setThawBarOnEveryDisplay($0) }
+            )
+        )
+        .annotation("Turns the \(Constants.displayName) Bar on or off for every display at once, and for displays you connect later. Each display keeps its other settings, which you still change under Display.")
+
         Toggle(
             "Lock \(Constants.displayName) Bar position",
             isOn: Binding(

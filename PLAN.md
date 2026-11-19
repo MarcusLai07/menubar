@@ -261,6 +261,8 @@ There are 39 Wants. Their effort adds up to 77 points (Easy 1, Medium 2, Hard 3)
      - The guard now also turns a source back when at least two of its crops, and at least half, run into both sides (`isShifted`).
      - A saved picture cut on both sides gives way to any new one (one more condition in `preferredCachedImage` and `preferredRevealedImage`), and `dropCut` drops such pictures whichever build took them.
      - Checked against the 15 saved pictures: the 4 cut hidden ones ran into both sides, and no good picture did (the battery and the clock touch one side). Capture Hidden Items already retakes one-sided cuts.
+     - **Still happened on 0.4.1** (a 1x LED monitor, pictures taken 10:19): the same 4 straddles plus one-sided slices of CleanMyMac and Encore. They came from sources with too few cut crops for `isShifted`. Now a crop cut on both sides with an empty band of at least 3 pt between its two pieces (`isStraddle`) is turned back on its own, together with any crop from its source that runs into a side. A solid edge-to-edge icon has no band, so it still passes.
+     - Not fixed: why the pixels and positions disagree on that display. With these crops turned back, those items show their app icons rather than slices. Finding the cause needs Diagnostics on and one Capture Hidden Items run, which reveals items in the live bar.
    - **0.2.2:** 4 s and 60 s after launch, `EarlierBuildPictures.dropCut` removes pictures an earlier build saved that run into an edge. Capture Hidden Items never retakes Control Center items such as Wi-Fi, so beta 6's slices of those stayed for good.
 
 10. **Left side fixes (2026-11-18), released as 0.2.3.**

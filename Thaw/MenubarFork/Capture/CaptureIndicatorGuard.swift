@@ -98,9 +98,65 @@ nonisolated enum CaptureIndicatorGuard {
         return cut >= minimumShiftedCrops && cut * 2 >= crops.count
     }
 
+    /// Fewest points of empty columns between the two pieces of a crop that holds parts of two icons.
+    static let minimumStraddleGap: CGFloat = 3
+
+    /// Whether capture runs into both of its sides with an empty band between: the end
+    /// of one icon and the start of the next. One icon drawn edge to edge has no such
+    /// band. The four measured on 2026-11-19 on a 1x display had bands of 13 to 18 points.
+    ///
+    /// isShifted(_:) needs two such crops from one source, but Capture Hidden Items
+    /// also took them from sources with one, so a straddle counts on its own.
+    static func isStraddle(_ capture: MenuBarItemGlyphCapture) -> Bool {
+        guard capture.scale > 0, isCutBothSides(capture) else { return false }
+        return CGFloat(widestInnerGap(capture.cgImage)) / capture.scale >= minimumStraddleGap
+    }
+
+    /// The widest run of columns with no ink between the first and the last inked
+    /// column, in pixels. Ink is what MenuBarItemImageCache.inkBounds(of:) counts.
+    static func widestInnerGap(_ image: CGImage) -> Int {
+        let width = image.width
+        let height = image.height
+        guard width > 2, height > 0,
+              let context = CGContext(
+                  data: nil,
+                  width: width,
+                  height: height,
+                  bitsPerComponent: 8,
+                  bytesPerRow: width * 4,
+                  space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              )
+        else {
+            return 0
+        }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return 0 }
+        let inked = (0 ..< width).map { column in
+            (0 ..< height).contains { data[($0 * width + column) * 4 + 3] > 12 }
+        }
+        guard let first = inked.firstIndex(of: true), let last = inked.lastIndex(of: true) else { return 0 }
+        var widest = 0
+        var run = 0
+        for column in first ... last {
+            run = inked[column] ? 0 : run + 1
+            widest = max(widest, run)
+        }
+        return widest
+    }
+
+    /// Whether capture's ink runs into its left or right side.
+    static func runsIntoASide(_ capture: MenuBarItemGlyphCapture) -> Bool {
+        MenuBarItemImageCache.isClippedAtLeadingEdge(capture) || MenuBarItemImageCache.isClippedAtTrailingEdge(capture)
+    }
+
     /// One capture source's verdicts, with every crop turned back to "keep the
     /// prior picture" when one of them caught the indicator, or when the
     /// crops show the bar shifted under them.
+    ///
+    /// A source with a straddle (see isStraddle(_:)) but not enough of them for
+    /// that loses only its crops that run into a side: they were cut from the same
+    /// shifted picture, as a one-sided slice of an icon. Its clean crops stay.
     ///
     /// - Parameter isIndicator: Whether an item is the indicator itself, whose
     ///   own picture would hold the pill rightly.
@@ -113,19 +169,31 @@ nonisolated enum CaptureIndicatorGuard {
             return glyph
         }
         let caught = crops.contains { showsIndicator($0.cgImage) }
-        guard caught || isShifted(crops) else { return verdicts }
+        if caught || isShifted(crops) {
+            MenuBarItemImageCache.diagLog.debug(
+                caught
+                    ? "axBoundsCapture: the recording indicator appeared in an item's crop, so the bar moved mid-capture; " +
+                    "keeping every prior picture from this source"
+                    : "axBoundsCapture: most crops run into both of their sides, so the bar shifted under them; " +
+                    "keeping every prior picture from this source"
+            )
+            return verdicts.map { item, verdict in
+                if case .cropped = verdict {
+                    return (item, .rejected(.keepPrior))
+                }
+                return (item, verdict)
+            }
+        }
+        guard crops.contains(where: isStraddle) else { return verdicts }
         MenuBarItemImageCache.diagLog.debug(
-            caught
-                ? "axBoundsCapture: the recording indicator appeared in an item's crop, so the bar moved mid-capture; " +
-                "keeping every prior picture from this source"
-                : "axBoundsCapture: most crops run into both of their sides, so the bar shifted under them; " +
-                "keeping every prior picture from this source"
+            "axBoundsCapture: a crop holds the ends of two icons, so the bar shifted under it; " +
+                "keeping the prior picture of every crop from this source that runs into a side"
         )
         return verdicts.map { item, verdict in
-            if case .cropped = verdict {
-                return (item, .rejected(.keepPrior))
+            guard !isIndicator(item), case let .cropped(glyph, _) = verdict, runsIntoASide(glyph) else {
+                return (item, verdict)
             }
-            return (item, verdict)
+            return (item, .rejected(.keepPrior))
         }
     }
 }
