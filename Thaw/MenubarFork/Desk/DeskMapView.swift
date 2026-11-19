@@ -159,6 +159,7 @@ struct DeskMapView: View {
             switch kind {
             case .serviceStatus: statusPlace = place.stored
             case .connection: connectionPlace = place.stored
+            case .encore: UserDefaults.standard.set(place.stored, forKey: DeskCardKind.encore.placeKey)
             }
         case let .visualizer(widget):
             guard let display = DeskPlacement.display(for: moved, in: displays) else { return }

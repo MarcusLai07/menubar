@@ -1,0 +1,26 @@
+# SwiftLint config for the Encore player, nested under the repo's .swiftlint.yml.
+#
+# Encore was ported in from a standalone app. Two kinds of rule don't fit it,
+# so they're turned off for this subtree only — every correctness and safety
+# rule (force_unwrapping, implicitly_unwrapped_optional, and the rest) stays on,
+# and the violations those found have been fixed in the code, not silenced here.
+#
+# 1. Call-site layout. Encore keeps its own house style for wrapping arguments
+#    and parameters, so the opt-in multiline layout rules are off rather than
+#    reflowing every call to match the surrounding project.
+# 2. Size and complexity. The InnerTube response parsers walk deeply nested
+#    JSON and are branchy by nature, the inlined page scripts (EncoreScripts)
+#    are long by nature, and a couple of view files run past the line budget.
+#    These limits are about app code, not vendored reverse-engineering, so they
+#    are relaxed here.
+#
+# To hold Encore to the full project style instead, delete this file and reflow.
+disabled_rules:
+  - multiline_arguments
+  - multiline_arguments_brackets
+  - multiline_parameters
+  - multiline_parameters_brackets
+  - cyclomatic_complexity
+  - type_body_length
+  - function_body_length
+  - file_length

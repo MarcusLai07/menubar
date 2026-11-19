@@ -1,0 +1,237 @@
+//
+//  EncoreModel.swift
+//  Project: Menubar
+//
+//  Copyright © 2026 Marcus Lai
+//  Licensed under the GNU GPLv3
+
+import AppKit
+import Observation
+import SwiftUI
+import WebKit
+
+enum EncoreTab: String, CaseIterable, Identifiable {
+    case home = "Home"
+    case explore = "Explore"
+    case library = "Library"
+    var id: String { rawValue }
+}
+
+/// A page pushed on top of a tab.
+enum EncoreRoute: Hashable {
+    case browse(Endpoint, title: String?)
+    case search(String)
+}
+
+/// Encore's root: services, navigation, and what the player widget shows. The
+/// widget on the desktop owns the window; this owns the state and the hidden
+/// music.youtube.com page that plays the audio and lends its request identity.
+@MainActor
+@Observable
+final class EncoreModel {
+    let session = Session()
+    let page = PlayerPage()
+    let client: InnerTubeClient
+    let player: PlayerService
+    let home: BrowseModel
+    let search: EncoreSearchModel
+
+    private(set) var tab: EncoreTab = .home
+    private(set) var stack: [EncoreRoute] = []
+    var showsNowPlaying = false
+
+    /// Whether the player floats above other windows instead of sitting on the
+    /// desktop behind them. The widget applies this to its panel's level.
+    var floats: Bool = UserDefaults.standard.bool(forKey: EncoreModel.floatsKey) {
+        didSet {
+            UserDefaults.standard.set(floats, forKey: EncoreModel.floatsKey)
+            onFloatsChanged(floats)
+        }
+    }
+
+    static let floatsKey = "encoreFloatsAboveWindows"
+
+    /// Set by the widget so keyboard shortcuts only fire while its panel is key.
+    @ObservationIgnored var isPanelKey: () -> Bool = { false }
+    /// Set by the widget so a float toggle moves the real panel.
+    @ObservationIgnored var onFloatsChanged: (Bool) -> Void = { _ in }
+
+    /// The default browser Encore can import a sign-in from, and its profiles
+    /// that are signed in to YouTube.
+    private(set) var signInBrowser: BrowserImport.Browser?
+    private(set) var browserProfiles: [BrowserImport.Profile] = []
+    private(set) var isImporting = false
+
+    var browserName: String { signInBrowser?.name ?? "Browser" }
+
+    @ObservationIgnored private var login: LoginWindow?
+    @ObservationIgnored private var keyMonitor: Any?
+
+    init() {
+        client = InnerTubeClient(session: session)
+        player = PlayerService(page: page, client: client)
+        home = BrowseModel(endpoint: .browse("FEmusic_home"), client: client)
+        search = EncoreSearchModel(client: client)
+    }
+
+    /// Wires the page up and loads home. Called once when the widget appears.
+    func start() {
+        page.onContext = { [weak self] context in self?.contextArrived(context) }
+        page.onState = { [weak self] state in self?.player.apply(state) }
+        page.onQueue = { [weak self] items in self?.player.applyQueue(items) }
+        page.loadHome()
+        installKeys()
+        Task { await session.refresh() }
+        refreshBrowserProfiles()
+    }
+
+    /// Stops everything: the hidden page (and its audio) and the key monitor.
+    /// Called when the widget is taken off the desktop.
+    func stop() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+        login = nil
+        page.close()
+    }
+
+    private func contextArrived(_ context: PageContext) {
+        let first = client.context == nil
+        let accountChanged = client.context.map { $0.loggedIn != context.loggedIn || $0.delegatedSessionId != context.delegatedSessionId } ?? false
+        client.update(context: context)
+        if first || accountChanged { Task { await home.load(fresh: true) } }
+        Task { await session.refresh() }
+    }
+
+    // MARK: - Navigation
+
+    var currentRoute: EncoreRoute? { stack.last }
+
+    func push(_ route: EncoreRoute) {
+        showsNowPlaying = false
+        if stack.last != route { stack.append(route) }
+    }
+
+    func back() {
+        if showsNowPlaying { showsNowPlaying = false } else if !stack.isEmpty { stack.removeLast() }
+    }
+
+    func goTo(_ tab: EncoreTab) {
+        showsNowPlaying = false
+        self.tab = tab
+        stack.removeAll()
+    }
+
+    /// Does what a tap on the website would: play, or open the page.
+    func open(_ endpoint: Endpoint?, title: String? = nil) {
+        guard let endpoint else { return }
+        switch endpoint.kind {
+        case .watch, .watchPlaylist:
+            player.play(endpoint)
+        case .browse:
+            push(.browse(endpoint, title: title))
+        case .search:
+            if let query = endpoint.query { runSearch(query, params: endpoint.params) }
+        }
+    }
+
+    func open(_ item: MediaItem) {
+        if let open = item.open, open.kind == .browse {
+            push(.browse(open, title: item.title))
+        } else {
+            player.play(item.playEndpoint ?? item.open)
+        }
+    }
+
+    func runSearch(_ query: String, params: String? = nil) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        search.submit(trimmed, params: params)
+        if case .search = stack.last { stack[stack.count - 1] = .search(trimmed) } else { push(.search(trimmed)) }
+    }
+
+    // MARK: - Account
+
+    func showSignIn() {
+        guard login == nil else { return }
+        Task {
+            let baseline = await session.sapisid()
+            // The model lives as long as the widget, so a strong capture is fine here.
+            let window = LoginWindow(baseline: baseline) { success in
+                self.login = nil
+                guard success else { return }
+                self.client.clearCache()
+                self.page.loadHome()
+                Task { await self.session.refresh() }
+            }
+            login = window
+            window.show()
+        }
+    }
+
+    func signOut() async {
+        await session.signOut()
+        client.clearCache()
+        page.loadHome()
+        refreshBrowserProfiles()
+    }
+
+    /// Finds the default browser and its YouTube-signed-in profiles (no prompt).
+    private func refreshBrowserProfiles() {
+        let browser = BrowserImport.Browser.default
+        signInBrowser = browser
+        browserProfiles = browser.map(BrowserImport.signedInProfiles) ?? []
+    }
+
+    /// Signs in by copying a browser profile's YouTube cookies into Encore.
+    func importFromBrowser(_ profile: BrowserImport.Profile) {
+        guard !isImporting, let browser = signInBrowser else { return }
+        isImporting = true
+        Task {
+            defer { isImporting = false }
+            do {
+                let count = try await BrowserImport.importCookies(
+                    from: profile, browser: browser, into: WKWebsiteDataStore.default().httpCookieStore
+                )
+                client.clearCache()
+                page.loadHome()
+                await session.refresh()
+                if session.state != .signedIn {
+                    showImportAlert(title: "Imported, but not signed in",
+                                    message: "Menubar copied \(count) cookies from \(browser.name) (\(profile.name)), but YouTube didn't accept the session. Try signing in with Google instead.")
+                }
+            } catch {
+                showImportAlert(title: "Couldn't sign in with \(browser.name)", message: error.localizedDescription)
+            }
+        }
+    }
+
+    private func showImportAlert(title: String, message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+
+    // MARK: - Keys
+
+    /// Space plays and pauses, arrows seek, Escape goes back, while the widget
+    /// is the key window and you aren't typing in a field.
+    private func installKeys() {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.isPanelKey(),
+                  !(NSApp.keyWindow?.firstResponder is NSTextView),
+                  event.modifierFlags.isDisjoint(with: [.command, .control, .option])
+            else { return event }
+            switch event.keyCode {
+            case 49: self.player.togglePlay() // space
+            case 123: self.player.skip(by: -10) // ←
+            case 124: self.player.skip(by: 10) // →
+            case 53: self.back() // escape
+            default: return event
+            }
+            return nil
+        }
+    }
+}

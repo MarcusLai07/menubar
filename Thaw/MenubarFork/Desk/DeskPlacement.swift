@@ -11,6 +11,7 @@ import Foundation
 nonisolated enum DeskCardKind: String, CaseIterable {
     case serviceStatus
     case connection
+    case encore
 
     /// Where the card's place is saved. Named so the key can be observed
     /// across processes, which a key with a dot in it can't.
@@ -18,6 +19,7 @@ nonisolated enum DeskCardKind: String, CaseIterable {
         switch self {
         case .serviceStatus: "menubarDeskPlaceServiceStatus"
         case .connection: "menubarDeskPlaceConnection"
+        case .encore: "menubarDeskPlaceEncore"
         }
     }
 
@@ -131,6 +133,7 @@ nonisolated enum DeskPlacement {
         let top = switch kind {
         case .serviceStatus: area.maxY - margin
         case .connection: area.maxY - margin - 260
+        case .encore: area.maxY - margin
         }
         return CGRect(x: x, y: top - size.height, width: size.width, height: size.height)
     }

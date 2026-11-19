@@ -1,11 +1,7 @@
 # Changelog
 
-All notable changes to Thaw are documented here. Format follows
+All notable changes to Menubar are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-
-The `release.yml` workflow reads the section matching the release tag
-(`## [tag]`) and uses it as the release notes for both the GitHub Release
-and the Sparkle appcast, unless overridden with the `release_notes` input.
 
 Each release's sections go in this order:
 
@@ -23,6 +19,10 @@ these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
 ## [Unreleased]
+
+### New
+
+- **Encore, a YouTube Music player on the desktop.** It shows the same home, search, library and playlists as music.youtube.com, with a large now-playing view and lyrics, and keeps playing while it's covered by your windows. Turn it on in Settings › Desktop Widgets, and sign in from the player's own menu.
 
 ### Fixed
 

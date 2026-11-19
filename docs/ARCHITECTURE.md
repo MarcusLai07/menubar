@@ -233,32 +233,23 @@ backdrop requests return no image, never an in-process SkyLight fallback.
 - Diagnostic logs are local files. Release builds follow the saved logging setting; Debug builds enable logging during bootstrap. Thaw never uploads them.
 - Thaw has no server of its own and no user accounts.
 
-## Build and release
+## Build
 
-- Use Xcode to edit the project, and `scripts/devrun.sh` to build, install and launch Thaw Debug from `/Applications`. The script also stops an existing Thaw Debug. Ask before running it: separate app settings do not isolate the live menu bar. See [Development](DEVELOPMENT.md).
-- CI: `.github/workflows/ci.yml` runs SwiftLint, the tests and SonarCloud. Actions shared across the organization live in [`thaw-app/org-ci`](https://github.com/thaw-app/org-ci).
-- Releases are signed with a Developer ID, notarized, packaged as ZIP and DMG, and added to the Sparkle appcast. See [VERIFYING_RELEASES.md](VERIFYING_RELEASES.md) and [RELEASES.md](RELEASES.md).
-- The source of record is [thaw-app/Thaw](https://github.com/thaw-app/Thaw).
+- Use Xcode to edit the project, and `scripts/devrun.sh` to build, install and launch the debug app from `/Applications`. The script also stops an existing debug build. Ask before running it: separate app settings do not isolate the live menu bar. See [Development](DEVELOPMENT.md).
+- Menubar is a private fork and isn't distributed: no CI, signing, notarization or appcast. Build and test it locally.
 
-## Related organization repositories
+## Upstream
 
-Thaw also ships from these repositories, which matters when reviewing the
-supply chain:
-
-| Repository | Role |
-| --- | --- |
-| [thaw-app/Thaw](https://github.com/thaw-app/Thaw) | Application source, issues, DMG releases, CI |
-| [thaw-app/updates](https://github.com/thaw-app/updates) | The Sparkle appcast, update archives and deltas |
-| [thaw-app/brand-assets](https://github.com/thaw-app/brand-assets) | Shared brand artwork and README badges |
-| [thaw-app/org-ci](https://github.com/thaw-app/org-ci) | Reusable GitHub Actions, such as the Sparkle release |
-| [thaw-app/raycast-extension](https://github.com/thaw-app/raycast-extension) | Official Raycast extension |
+Menubar is built on [Thaw](https://github.com/thaw-app/Thaw) and tracks it so its
+fixes can be merged in. The menu bar engine, most of the codebase, and the
+PlatformRuntimeKit binding are Thaw's; Menubar's own additions live under
+`Thaw/MenubarFork/`. The prebuilt PlatformRuntimeKit it links is
+[`thaw-app/prk-bin`](https://github.com/thaw-app/prk-bin).
 
 ## Related documents
 
 - [Agent workflow](../AGENTS.md): approvals, checks and reporting
 - [Coding standards](CODING_STANDARDS.md): implementation, tests and writing
 - [Development](DEVELOPMENT.md): build and test commands
-- [Assurance case](ASSURANCE_CASE.md): the threat model and the security argument
 - [URI schemes](URI_SCHEMES.md): every `thaw://` link
 - [Security Policy](https://github.com/thaw-app/.github/blob/main/.github/SECURITY.md), shared with Floe: reporting, support and dependency rules
-- [Governance](../.github/GOVERNANCE.md): project roles and the organization's repositories

@@ -17,7 +17,7 @@ struct MenubarDesktopWidgetsPane: View {
     @Bindable private var visualizer = MenubarFork.visualizer
 
     private var anyOn: Bool {
-        desk.showsServiceStatus || desk.showsConnection || desk.showsTimeline || !visualizer.desktopWidgets.isEmpty
+        desk.showsServiceStatus || desk.showsConnection || desk.showsTimeline || desk.showsEncore || !visualizer.desktopWidgets.isEmpty
     }
 
     var body: some View {
@@ -32,6 +32,13 @@ struct MenubarDesktopWidgetsPane: View {
                     Text("Turn on a widget below, and it shows up here to place.")
                         .foregroundStyle(ThawInk.supporting)
                 }
+            }
+            ThawSection("YouTube Music") {
+                Toggle("Show the YouTube Music player", isOn: $desk.showsEncore)
+                    .annotation(
+                        "A YouTube Music player on your desktop, showing the same home, search and playlists as music.youtube.com. Resize it to taste; sign in from the player's own menu.",
+                        more: "It sits behind your windows and the music keeps playing while it's covered, or you can float it above everything. It keeps a hidden music.youtube.com page running to play the audio."
+                    )
             }
             ThawSection("Service Status") {
                 Toggle("Show Service Status", isOn: $desk.showsServiceStatus)

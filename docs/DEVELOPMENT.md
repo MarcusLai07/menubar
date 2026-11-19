@@ -114,7 +114,5 @@ To run every package's tests, as CI does, use `sh scripts/test-packages.sh`. Nam
 
 - [Architecture](ARCHITECTURE.md).
 - [Coding standards](CODING_STANDARDS.md).
-- [Assurance case](ASSURANCE_CASE.md).
-- [Release verification](VERIFYING_RELEASES.md).
 - [URI schemes](URI_SCHEMES.md).
 - [Frequent issues](../FREQUENT_ISSUES.md).

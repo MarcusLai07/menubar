@@ -1,66 +1,60 @@
-<p align="center">
-  <a href="https://www.getthaw.app">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/thaw-app/brand-assets/main/headers/thaw-dark.gif">
-      <img src="https://raw.githubusercontent.com/thaw-app/brand-assets/main/headers/thaw-light.gif" alt="Thaw" height="128">
-    </picture>
-  </a>
-</p>
+# Menubar
 
-<p align="center">
-  The open source menu bar manager for macOS.
-</p>
-
-<p align="center">
-  <a href="https://www.getthaw.app/docs/thaw"><strong>Documentation</strong></a> ·
-  <a href="https://www.getthaw.app/faq"><strong>FAQ</strong></a> ·
-  <a href="https://www.getthaw.app/roadmap"><strong>Roadmap</strong></a> ·
-  <a href="https://www.getthaw.app/community"><strong>Community</strong></a> ·
-  <a href="https://www.getthaw.app/#try"><strong>Try it in your browser</strong></a>
-</p>
-
-<p align="center">
-  <a href="https://discord.gg/KDfWjWDnR4"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/DISCORD-JOIN.svg?variant=ghost&amp;font=geist-mono&amp;logo=discord&amp;mode=dark" /><img alt="Discord" src="https://shieldcn.dev/badge/DISCORD-JOIN.svg?variant=ghost&amp;font=geist-mono&amp;logo=discord&amp;mode=light" /></picture></a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/thaw-app/Thaw"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/scorecard/thaw-app/Thaw.svg?variant=ghost&amp;font=geist-mono&amp;label=SCORECARD&amp;mode=dark" /><img alt="OpenSSF Scorecard" src="https://shieldcn.dev/github/scorecard/thaw-app/Thaw.svg?variant=ghost&amp;font=geist-mono&amp;label=SCORECARD&amp;mode=light" /></picture></a>
-  <a href="https://www.bestpractices.dev/projects/13303"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/OPENSSF-GOLD.svg?variant=ghost&amp;font=geist-mono&amp;logo=lu:ShieldCheck&amp;mode=dark&amp;valueColor=F0B429" /><img alt="OpenSSF Best Practices Gold" src="https://shieldcn.dev/badge/OPENSSF-GOLD.svg?variant=ghost&amp;font=geist-mono&amp;logo=lu:ShieldCheck&amp;mode=light&amp;valueColor=A87400" /></picture></a>
-  <a href="docs/VERIFYING_RELEASES.md"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/SLSA-BUILD_L3.svg?variant=ghost&amp;font=geist-mono&amp;logo=ri:GoPackage&amp;mode=dark" /><img alt="SLSA Build Level 3" src="https://shieldcn.dev/badge/SLSA-BUILD_L3.svg?variant=ghost&amp;font=geist-mono&amp;logo=ri:GoPackage&amp;mode=light" /></picture></a>
-</p>
-
-<p align="center">
-  <a href="https://vercel.com/open-source-program"><img alt="Vercel OSS Program" src="https://vercel.com/oss/program-badge-2026.svg" height="36" /></a>
-  <a href="https://www.producthunt.com/products/thaw-2"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/FEATURED_ON-PRODUCT_HUNT.svg?variant=ghost&amp;font=geist-mono&amp;logo=producthunt&amp;mode=dark" /><img alt="Featured on Product Hunt" src="https://shieldcn.dev/badge/FEATURED_ON-PRODUCT_HUNT.svg?variant=ghost&amp;font=geist-mono&amp;logo=producthunt&amp;mode=light" /></picture></a>
-</p>
+Menubar is a private macOS menu bar manager, built for my own machine on top of
+[Thaw](https://github.com/thaw-app/Thaw). It hides the menu bar items I don't
+need and brings them back on demand, and adds a set of desktop widgets Thaw
+doesn't ship — including a YouTube Music player.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-hero-dark.jpeg">
-  <img alt="Thaw settings" src="docs/images/readme-hero-light.jpeg">
+  <img alt="Menubar settings" src="docs/images/readme-hero-light.jpeg">
 </picture>
 
-Thaw hides the menu bar items you don't need, brings them back on demand, and finds any of them in a keystroke. Free, and free to keep: there is no subscription, no account and no tracking, and a new macOS never costs an upgrade. The code is open source under GPL-3.0.
+This is a personal fork, not the public Thaw app. It isn't distributed, has no
+releases or support, and tracks Thaw upstream so its fixes can be merged in. For
+the real, supported menu bar manager, use [Thaw](https://www.getthaw.app).
 
-Beyond hiding items, Thaw lets you organize them into groups, switch between profiles, customize your layout, and keep distractions away with Zen Mode. Every action is also a thaw:// link, so Raycast, Floe, Shortcuts or a shell script can drive Thaw.
+## Desktop widgets
 
-[Explore all features →](https://www.getthaw.app/#features)
+Menubar draws its own widgets on the desktop, behind your windows, each one
+placed per display and movable:
 
-## Install
+- **Encore** — a YouTube Music player showing the same home, search, library and
+  playlists as music.youtube.com, with a large now-playing view and lyrics. It
+  keeps a hidden YouTube Music page alive to play the audio (Premium audio only
+  plays in YouTube's own player) and to borrow the browser's request identity, so
+  what it shows matches the website instead of going stale. Sign in by importing
+  the cookies from your default browser, or with Google in a window. Resize it to
+  taste; the music keeps playing while it's covered by your windows.
+- **Service Status** — whether the services you pick are up, from their status pages.
+- **Connection** — is it you or the internet: router, DNS and a reachability check.
+- **Timeline** — today's calendar down one edge of a display.
+- **Visualizer** — live bars for whatever your Mac is playing.
 
-<p>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/group/badge/THAW_2-MACOS_15--26+badge/THAW_3-MACOS_27.svg?variant=ghost&amp;font=geist-mono&amp;mode=dark" /><img alt="Thaw 2 for macOS 15 to 26, Thaw 3 for macOS 27" src="https://shieldcn.dev/group/badge/THAW_2-MACOS_15--26+badge/THAW_3-MACOS_27.svg?variant=ghost&amp;font=geist-mono&amp;mode=light" /></picture>
-</p>
+Turn them on in Settings › Desktop Widgets.
+
+## Build
+
+Menubar layers its own identity (name, bundle id, entitlements) over Thaw's
+Xcode project through `Extras/Menubar.xcconfig`. Build and run the debug app with:
 
 ```sh
-brew install thaw                       # stable release
-brew install thaw@beta                  # Thaw 3 beta, macOS 27
-brew install thaw-app/tap/thaw@2        # Thaw 2 stable, macOS 26; stays on 2.x
-brew install thaw-app/tap/thaw@2-beta   # Thaw 2 beta, macOS 15 or later
+./scripts/devrun.sh
 ```
 
-Or download the disk image from the [releases](https://github.com/thaw-app/Thaw/releases) and drag Thaw to Applications.
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the full build and test
+commands, and [AGENTS.md](AGENTS.md) for how to work in this repository.
 
-## Contributing
+## Built on Thaw
 
-Please read the [contributing guide](https://github.com/thaw-app/.github/blob/main/.github/CONTRIBUTING.md). [Ways to contribute](https://github.com/thaw-app/Thaw/issues/316) lists work to pick from. Pull requests go against the `development` branch. Translations go through [Crowdin](https://crowdin.com/project/thaw), and everyone who has helped is on the [community page](https://www.getthaw.app/community).
+Menubar is a fork of [Thaw](https://github.com/thaw-app/Thaw) by Toni Förster and
+contributors. Thaw does the hard part — hiding, ordering and styling the menu bar
+on macOS — and Menubar builds its extras on top. All credit for the menu bar
+engine is theirs.
 
 ## License
 
-Licensed under the [GPL-3.0 license](LICENSE).
+Menubar is licensed under the [GPL-3.0 license](LICENSE), the same as Thaw, with
+the [PlatformRuntimeKit linking exception](LICENSE-EXCEPTION). Thaw is
+copyright © Toni Förster and contributors; Menubar's own additions are
+copyright © 2026 Marcus Lai.

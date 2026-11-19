@@ -75,7 +75,7 @@ This covers documentation, the changelog, pull request descriptions and the text
 - Link to other files in the repository with relative links, such as `[Development](DEVELOPMENT.md)`.
 - Keep each rule or procedure in one document and link to it elsewhere. Describe implemented behavior as fact and label proposals as proposals.
 - Check paths, commands and heading anchors when editing documentation. Preserve headings linked from elsewhere, or update their incoming links.
-- Change English source strings only. Translations go through Crowdin.
+- Change English source strings only.
 
 ## Tests
 
@@ -86,7 +86,7 @@ This covers documentation, the changelog, pull request descriptions and the text
 - Put package behavior in that package's test target and app behavior in `ThawTests`. Run the affected targets as well as the app suite described in [Development](DEVELOPMENT.md#tests).
 - Use temporary files and isolated defaults. Tests that use the app's `Defaults.store` should use the existing [`.scratchDefaults` trait](../ThawTests/Utilities/ScratchDefaults.swift), which restores the store and coordinates access across suites. Serializing one suite alone does not protect a global used by another suite.
 - Test refusal, missing data, cancellation and stale results where they are part of the behavior. Prefer controlled inputs and synchronization over sleeps that depend on machine speed.
-- New code needs at least 80% test coverage. See [SonarCloud](../AGENTS.md#sonarcloud) in AGENTS.md.
+- New code needs at least 80% test coverage.
 - Some code can only run against a live menu bar. Keep that glue thin, and say in the pull request what you checked by hand.
 
 ## Formatting and lint

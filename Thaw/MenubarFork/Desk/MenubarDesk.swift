@@ -20,6 +20,7 @@ final class MenubarDesk {
     static let serviceStatusKey = "menubarDeskServiceStatus"
     static let servicesKey = "menubarDeskServices"
     static let connectionKey = "menubarDeskConnection"
+    static let encoreKey = "menubarDeskEncore"
     static let timelineKey = "menubarDeskTimeline"
     static let timelineEdgeKey = "menubarDeskTimelineEdge"
     static let timelineDisplayKey = "menubarDeskTimelineDisplay"
@@ -31,6 +32,7 @@ final class MenubarDesk {
     @ObservationIgnored private var serviceStatus: ServiceStatusWidget?
     @ObservationIgnored private var connection: ConnectionCheckWidget?
     @ObservationIgnored private var timeline: DayTimelineWidget?
+    @ObservationIgnored private var encore: EncoreWidget?
     @ObservationIgnored private var observers: [NSKeyValueObservation] = []
     @ObservationIgnored private var screenObserver: (any NSObjectProtocol)?
     @ObservationIgnored private weak var appState: AppState?
@@ -52,6 +54,11 @@ final class MenubarDesk {
     var showsConnection: Bool {
         get { bool(Self.connectionKey, \.showsConnection) }
         set { set(newValue, Self.connectionKey, \.showsConnection) }
+    }
+
+    var showsEncore: Bool {
+        get { bool(Self.encoreKey, \.showsEncore) }
+        set { set(newValue, Self.encoreKey, \.showsEncore) }
     }
 
     var showsTimeline: Bool {
@@ -133,6 +140,8 @@ final class MenubarDesk {
             observe(\.menubarDeskServiceStatus),
             observe(\.menubarDeskServices),
             observe(\.menubarDeskConnection),
+            observe(\.menubarDeskEncore),
+            observe(\.menubarDeskPlaceEncore),
             observe(\.menubarDeskTimeline),
             observe(\.menubarDeskTimelineEdge),
             observe(\.menubarDeskTimelineDisplay),
@@ -151,6 +160,7 @@ final class MenubarDesk {
             MainActor.assumeIsolated {
                 self?.serviceStatus?.place(force: true)
                 self?.connection?.place(force: true)
+                self?.encore?.place(force: true)
             }
         }
         apply()
@@ -184,6 +194,14 @@ final class MenubarDesk {
             connection?.close()
             connection = nil
         }
+        if showsEncore {
+            let widget = encore ?? EncoreWidget(look: look) { [weak self] in self?.menuItems(.encore) ?? [] }
+            encore = widget
+            widget.show(isMoving: moving)
+        } else {
+            encore?.close()
+            encore = nil
+        }
         if showsTimeline {
             let widget = timeline ?? DayTimelineWidget(look: look) { [weak self] in self?.menuItems(.timeline) ?? [] }
             timeline = widget
@@ -206,6 +224,7 @@ final class MenubarDesk {
         case serviceStatus
         case connection
         case timeline
+        case encore
     }
 
     /// The entries at the end of every desktop widget's right-click menu.
@@ -227,6 +246,7 @@ final class MenubarDesk {
             case .serviceStatus: self?.showsServiceStatus = false
             case .connection: self?.showsConnection = false
             case .timeline: self?.showsTimeline = false
+            case .encore: self?.showsEncore = false
             }
         })
         return items
@@ -246,6 +266,14 @@ extension UserDefaults {
 
     @objc dynamic var menubarDeskConnection: Bool {
         bool(forKey: MenubarDesk.connectionKey)
+    }
+
+    @objc dynamic var menubarDeskEncore: Bool {
+        bool(forKey: MenubarDesk.encoreKey)
+    }
+
+    @objc dynamic var menubarDeskPlaceEncore: String? {
+        string(forKey: DeskCardKind.encore.placeKey)
     }
 
     @objc dynamic var menubarDeskTimeline: Bool {

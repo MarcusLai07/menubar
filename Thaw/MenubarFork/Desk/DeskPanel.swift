@@ -28,17 +28,25 @@ final class DeskPanel: NSObject, NSWindowDelegate {
     /// Whether the widget can be dragged while widgets are being moved.
     private let isMovable: Bool
     private(set) var isVisible = false
+    /// Whether the panel is the key window, for a widget's keyboard shortcuts.
+    var isKey: Bool { panel.isKeyWindow }
     var onVisibilityChange: ((Bool) -> Void)?
     /// Called with the new frame when the person drags the card, not when it's
     /// placed in code or macOS moves it off a display that went away.
     var onMoved: ((CGRect) -> Void)?
+    /// Called with the new frame when the person finishes resizing a resizable panel.
+    var onResized: ((CGRect) -> Void)?
 
-    init(frame: CGRect, isMovable: Bool, content: NSView) {
+    init(frame: CGRect, isMovable: Bool, content: NSView, resizable: Bool = false, minSize: CGSize? = nil, maxSize: CGSize? = nil) {
         self.isMovable = isMovable
         self.content = content
-        panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        var style: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
+        if resizable { style.insert(.resizable) }
+        panel = NSPanel(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
         super.init()
         panel.level = Self.level
+        if let minSize { panel.minSize = minSize }
+        if let maxSize { panel.maxSize = maxSize }
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -73,6 +81,11 @@ final class DeskPanel: NSObject, NSWindowDelegate {
         isPlacing = false
     }
 
+    /// Raises the panel above other windows, or drops it back to the desktop.
+    func setFloating(_ floating: Bool) {
+        panel.level = floating ? .floating : Self.level
+    }
+
     /// While moving, the card drags from anywhere in it and shows a dashed
     /// outline; otherwise clicks go to the widget.
     func setMoving(_ moving: Bool) {
@@ -95,6 +108,7 @@ final class DeskPanel: NSObject, NSWindowDelegate {
         occlusionObserver = nil
         onVisibilityChange = nil
         onMoved = nil
+        onResized = nil
         panel.delegate = nil
         panel.orderOut(nil)
         panel.contentView = nil
@@ -111,6 +125,11 @@ final class DeskPanel: NSObject, NSWindowDelegate {
     func windowDidMove(_: Notification) {
         guard shield != nil, !isPlacing else { return }
         onMoved?(panel.frame)
+    }
+
+    func windowDidEndLiveResize(_: Notification) {
+        guard !isPlacing else { return }
+        onResized?(panel.frame)
     }
 
     /// Set while the frame is changed in code, which isn't a drag.

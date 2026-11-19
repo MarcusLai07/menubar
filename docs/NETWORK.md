@@ -35,4 +35,4 @@ When **What's New notes** is off, Thaw 3 shows the last copy it fetched, if it h
 
 Links that open in your browser, such as the repository or the sponsor page, are your browser's request and not Thaw's.
 
-Every update is signed, and Thaw checks the signature before installing it. See [Releases and updates](RELEASES.md) for how that works.
+Every update is signed, and the app checks the signature before installing it.
