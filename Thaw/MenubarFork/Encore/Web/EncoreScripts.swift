@@ -47,7 +47,7 @@ enum EncoreScripts {
         const ctx = cfg.get('INNERTUBE_CONTEXT');
         if (!ctx || !ctx.client) return false;
         const payload = {
-          context: EncoreJSON.stringify(ctx),
+          context: JSON.stringify(ctx),
           apiKey: cfg.get('INNERTUBE_API_KEY') || null,
           visitorData: ctx.client.visitorData || cfg.get('VISITOR_DATA') || null,
           sessionIndex: cfg.get('SESSION_INDEX') == null ? null : String(cfg.get('SESSION_INDEX')),
@@ -55,7 +55,7 @@ enum EncoreScripts {
           loggedIn: !!cfg.get('LOGGED_IN'),
           clientVersion: ctx.client.clientVersion || null,
         };
-        const key = EncoreJSON.stringify(payload);
+        const key = JSON.stringify(payload);
         if (key === lastContext) return true;
         lastContext = key;
         post('context', payload);
@@ -150,7 +150,7 @@ enum EncoreScripts {
         const key = items.length + ':' + selected + ':' + items.map((x) => x.playlistPanelVideoRenderer.videoId).join(',');
         if (key === lastQueueKey) return;
         lastQueueKey = key;
-        post('queue', { items: EncoreJSON.stringify(items) });
+        post('queue', { items: JSON.stringify(items) });
       }
 
       // --- Sending ---------------------------------------------------------------
@@ -175,7 +175,7 @@ enum EncoreScripts {
 
       function play(endpointJSON) {
         let command;
-        try { command = EncoreJSON.parse(endpointJSON); } catch (e) { return 'bad-endpoint'; }
+        try { command = JSON.parse(endpointJSON); } catch (e) { return 'bad-endpoint'; }
         const app = document.querySelector('ytmusic-app');
         if (app && typeof app.resolveCommand === 'function') {
           app.resolveCommand(command);

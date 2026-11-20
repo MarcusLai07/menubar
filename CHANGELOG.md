@@ -18,6 +18,12 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [0.6.1] - 2026-11-20
+
+### Fixed
+
+- **Encore now loads your music.** In 0.6.0 the player showed "Couldn't load this page" and a song you tapped wouldn't start, even though one could already be playing. Home, search, library and tap-to-play all work again.
+
 ## [0.6.0] - 2026-11-19
 
 ### New
