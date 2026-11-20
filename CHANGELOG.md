@@ -18,6 +18,12 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [Unreleased]
+
+### Fixed
+
+- **Encore stays signed in when you sign in from your browser.** Your browser keeps renewing its Google sign-in, and the copy Encore took went stale. The next time the player loaded, it showed the signed-out YouTube Music while its menu still offered Sign Out. Encore now copies the sign-in again from the same browser profile when YouTube stops accepting it. If that doesn't work, the player says your sign-in has expired instead of acting signed in.
+
 ## [0.6.1] - 2026-11-20
 
 ### Fixed

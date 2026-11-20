@@ -24,12 +24,18 @@ enum InnerTubeError: LocalizedError {
     }
 }
 
-/// Whether someone is signed in, read from the shared WebKit cookie store.
+/// Whether someone is signed in: a sign-in cookie in the shared WebKit cookie
+/// store, and YouTube still accepting it on the last page it served.
 @MainActor
 @Observable
 final class Session {
-    enum State { case unknown, signedOut, signedIn }
+    /// `expired`: the sign-in cookie is still here, but YouTube served the last
+    /// page signed out, as when a sign-in copied from a browser has gone stale.
+    enum State { case unknown, signedOut, signedIn, expired }
     private(set) var state: State = .unknown
+    /// Whether YouTube served the last page signed in; nil until a page loads
+    /// after the latest sign-in.
+    private var pageSignedIn: Bool?
 
     private var store: WKHTTPCookieStore { WKWebsiteDataStore.default().httpCookieStore }
 
@@ -38,7 +44,22 @@ final class Session {
     func sapisid() async -> String? { InnerTubeAuth.sapisid(in: await cookies()) }
 
     func refresh() async {
-        state = await sapisid() == nil ? .signedOut : .signedIn
+        guard await sapisid() != nil else {
+            state = .signedOut
+            return
+        }
+        state = pageSignedIn == false ? .expired : .signedIn
+    }
+
+    /// Takes YouTube's own word from the page that just loaded.
+    func pageLoaded(signedIn: Bool) async {
+        pageSignedIn = signedIn
+        await refresh()
+    }
+
+    /// Forgets the last page's word after a new sign-in, until the next page loads.
+    func didSignIn() {
+        pageSignedIn = nil
     }
 
     /// Removes Google and YouTube website data from Encore's own store only.
@@ -50,6 +71,7 @@ final class Session {
             ["youtube.com", "google.com", "googleusercontent.com", "ytimg.com"].contains { record.displayName.hasSuffix($0) }
         }
         await dataStore.removeData(ofTypes: types, for: ours)
+        pageSignedIn = nil
         state = .signedOut
     }
 }

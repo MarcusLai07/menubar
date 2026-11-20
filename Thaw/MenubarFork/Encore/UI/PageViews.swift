@@ -150,16 +150,21 @@ struct HomeView: View {
     @Environment(EncoreModel.self) private var app
 
     var body: some View {
-        PageContent(model: app.home, banner: app.session.state == .signedOut ? AnyView(signInBanner) : nil)
+        let showsBanner = app.session.state == .signedOut || app.session.state == .expired
+        PageContent(model: app.home, banner: showsBanner ? AnyView(signInBanner) : nil)
             .task { await app.home.loadIfNeeded() }
     }
 
     private var signInBanner: some View {
-        HStack(spacing: 12) {
+        let expired = app.session.state == .expired
+        return HStack(spacing: 12) {
             Image(systemName: "person.crop.circle").font(.system(size: 22))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Sign in for your own Home").font(.system(size: 14, weight: .semibold))
-                Text("Your mixes, Listen again and playlists, as on the website.")
+                Text(expired ? "Your sign-in has expired" : "Sign in for your own Home")
+                    .font(.system(size: 14, weight: .semibold))
+                Text(expired
+                    ? "YouTube no longer accepts it. Sign in again for your mixes and playlists."
+                    : "Your mixes, Listen again and playlists, as on the website.")
                     .font(.system(size: 12)).foregroundStyle(EncoreTheme.secondary)
             }
             Spacer()

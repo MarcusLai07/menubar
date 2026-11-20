@@ -7,6 +7,7 @@
 
 import AppKit
 import Observation
+import os
 import SwiftUI
 import WebKit
 
@@ -66,6 +67,10 @@ final class EncoreModel {
 
     @ObservationIgnored private var login: LoginWindow?
     @ObservationIgnored private var keyMonitor: Any?
+    @ObservationIgnored private let logger = Logger(subsystem: "com.marcuslai.Menubar", category: "login")
+    /// Set once the browser sign-in has been copied fresh, until a page loads
+    /// signed in, so a sign-in YouTube refuses isn't copied over and over.
+    @ObservationIgnored private var renewedImport = false
 
     init() {
         client = InnerTubeClient(session: session)
@@ -99,7 +104,42 @@ final class EncoreModel {
         let accountChanged = client.context.map { $0.loggedIn != context.loggedIn || $0.delegatedSessionId != context.delegatedSessionId } ?? false
         client.update(context: context)
         if first || accountChanged { Task { await home.load(fresh: true) } }
-        Task { await session.refresh() }
+        Task { await pageSaid(signedIn: context.loggedIn) }
+    }
+
+    /// Takes YouTube's word on the sign-in from each page. A sign-in copied
+    /// from a browser goes stale once that browser renews its Google cookies:
+    /// YouTube then serves the page signed out while the old cookies are still
+    /// here. Encore copies the browser's fresh ones once and reloads; if that
+    /// doesn't help, the sign-in shows as expired.
+    private func pageSaid(signedIn: Bool) async {
+        if signedIn {
+            renewedImport = false
+        } else if !renewedImport, !isImporting, let source = BrowserImport.Source.saved {
+            renewedImport = true
+            if await session.sapisid() != nil, await renewImport(from: source) { return }
+        }
+        await session.pageLoaded(signedIn: signedIn)
+    }
+
+    /// Copies the cookies again from the browser profile Encore was signed in
+    /// from, then reloads the page. False when that profile can't be read.
+    private func renewImport(from source: BrowserImport.Source) async -> Bool {
+        guard let found = source.resolve() else { return false }
+        logger.notice("YouTube refused the browser sign-in; copying it again")
+        isImporting = true
+        defer { isImporting = false }
+        do {
+            try await BrowserImport.importCookies(
+                from: found.profile, browser: found.browser, into: WKWebsiteDataStore.default().httpCookieStore
+            )
+        } catch {
+            logger.error("Couldn't copy the browser sign-in again: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+        client.clearCache()
+        page.loadHome()
+        return true
     }
 
     // MARK: - Navigation
@@ -159,6 +199,9 @@ final class EncoreModel {
             let window = LoginWindow(baseline: baseline) { success in
                 self.login = nil
                 guard success else { return }
+                // Signed in with Google here, so the browser's sign-in is no longer the one in use.
+                BrowserImport.Source.saved = nil
+                self.session.didSignIn()
                 self.client.clearCache()
                 self.page.loadHome()
                 Task { await self.session.refresh() }
@@ -170,6 +213,7 @@ final class EncoreModel {
 
     func signOut() async {
         await session.signOut()
+        BrowserImport.Source.saved = nil
         client.clearCache()
         page.loadHome()
         refreshBrowserProfiles()
@@ -192,10 +236,15 @@ final class EncoreModel {
                 let count = try await BrowserImport.importCookies(
                     from: profile, browser: browser, into: WKWebsiteDataStore.default().httpCookieStore
                 )
+                // Just copied fresh, so a page that still comes back signed out isn't worth another copy.
+                renewedImport = true
+                session.didSignIn()
                 client.clearCache()
                 page.loadHome()
                 await session.refresh()
-                if session.state != .signedIn {
+                if session.state == .signedIn {
+                    BrowserImport.Source.saved = BrowserImport.Source(browser: browser.name, profile: profile.id)
+                } else {
                     showImportAlert(title: "Imported, but not signed in",
                                     message: "Menubar copied \(count) cookies from \(browser.name) (\(profile.name)), but YouTube didn't accept the session. Try signing in with Google instead.")
                 }

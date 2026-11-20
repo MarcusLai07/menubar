@@ -113,6 +113,9 @@ struct HeaderBar: View {
                 if app.session.state == .signedIn {
                     Button("Sign Out") { Task { await app.signOut() } }
                 } else {
+                    if app.session.state == .expired {
+                        Text("Your sign-in has expired")
+                    }
                     ForEach(app.browserProfiles) { profile in
                         Button("Sign in with \(app.browserName) — \(profile.name)") { app.importFromBrowser(profile) }
                             .disabled(app.isImporting)

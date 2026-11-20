@@ -94,6 +94,40 @@ enum BrowserImport {
         let cookiesPath: URL
     }
 
+    /// The browser profile Encore was last signed in from. Kept so the sign-in
+    /// can be copied again when it goes stale: the browser keeps renewing its
+    /// own Google cookies, and YouTube stops taking the older copies.
+    struct Source: Equatable {
+        let browser: String // Browser.name
+        let profile: String // Profile.id
+
+        private static let key = "encoreImportSource"
+
+        static var saved: Source? {
+            get {
+                guard let parts = UserDefaults.standard.string(forKey: key)?.split(separator: "|", maxSplits: 1),
+                      parts.count == 2 else { return nil }
+                return Source(browser: String(parts[0]), profile: String(parts[1]))
+            }
+            set {
+                if let newValue {
+                    UserDefaults.standard.set("\(newValue.browser)|\(newValue.profile)", forKey: key)
+                } else {
+                    UserDefaults.standard.removeObject(forKey: key)
+                }
+            }
+        }
+
+        /// The browser and profile, while the browser is still installed and
+        /// the profile is still signed in to YouTube.
+        func resolve() -> (browser: Browser, profile: Profile)? {
+            guard let match = Browser.known.first(where: { $0.name == browser }),
+                  let found = BrowserImport.signedInProfiles(match).first(where: { $0.id == profile })
+            else { return nil }
+            return (match, found)
+        }
+    }
+
     // MARK: - Finding profiles
 
     /// Profiles in `browser` that hold a YouTube/Google sign-in, labelled from
