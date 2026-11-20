@@ -33,14 +33,25 @@ final class EncoreWidget {
         self.menu = menu
     }
 
-    /// Shows the player, starting the hidden page the first time.
+    /// Shows the player, starting the hidden page the first time, or brings
+    /// back a player that was hidden.
     func show(isMoving: Bool) {
         let model = model ?? makeModel()
         self.model = model
         if panel == nil {
             makePanel(model: model)
         }
+        panel?.setShown(true)
         panel?.setMoving(isMoving)
+    }
+
+    /// Takes the player off the desktop and pauses the music, but keeps the
+    /// hidden page and its sign-in, so it comes back as it was. Close stops it.
+    /// Only the first call pauses: it's made again for every settings change.
+    func hide() {
+        guard let panel, panel.isShown else { return }
+        model?.page.pause()
+        panel.setShown(false)
     }
 
     func setMoving(_ moving: Bool) {
@@ -58,7 +69,7 @@ final class EncoreWidget {
         panel.setFrame(DeskDisplays.cardFrame(.encore, size: panel.frame.size))
     }
 
-    /// Takes the player off the desktop and stops its audio.
+    /// Stops the player for good: its hidden page, its audio and its window.
     func close() {
         model?.stop()
         model = nil

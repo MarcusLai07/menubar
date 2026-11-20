@@ -37,7 +37,7 @@ struct MenubarDesktopWidgetsPane: View {
                 Toggle("Show the YouTube Music player", isOn: $desk.showsEncore)
                     .annotation(
                         "A YouTube Music player on your desktop, showing the same home, search and playlists as music.youtube.com. Resize it to taste; sign in from the player's own menu.",
-                        more: "It sits behind your windows and the music keeps playing while it's covered, or you can float it above everything. It keeps a hidden music.youtube.com page running to play the audio."
+                        more: "It sits behind your windows and the music keeps playing while it's covered, or you can float it above everything. It keeps a hidden music.youtube.com page running to play the audio. Switching it off hides the player and pauses the music, and keeps you signed in; the menu of the menu bar icon opens it, and its Close YouTube Music stops it."
                     )
             }
             ThawSection("Service Status") {

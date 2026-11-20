@@ -71,7 +71,8 @@ final class ControlItemMenuController: NSObject {
         menu.addItem(quitItem())
         menu.addItem(restartItem())
 
-        return menu
+        // Menubar fork: its own entries, such as Open and Close YouTube Music, go in above Quit.
+        return MenubarFork.desk.addingControlMenuItems(to: menu)
     }
 
     // MARK: Item construction

@@ -21,6 +21,8 @@ final class MenubarDesk {
     static let servicesKey = "menubarDeskServices"
     static let connectionKey = "menubarDeskConnection"
     static let encoreKey = "menubarDeskEncore"
+    /// Written by the main app: whether the YouTube Music player runs, shown or hidden.
+    static let encoreRunningKey = "menubarDeskEncoreRunning"
     static let timelineKey = "menubarDeskTimeline"
     static let timelineEdgeKey = "menubarDeskTimelineEdge"
     static let timelineDisplayKey = "menubarDeskTimelineDisplay"
@@ -199,9 +201,10 @@ final class MenubarDesk {
             encore = widget
             widget.show(isMoving: moving)
         } else {
-            encore?.close()
-            encore = nil
+            // Hidden, not closed: the music pauses and the sign-in stays until Close YouTube Music.
+            encore?.hide()
         }
+        noteEncoreRunning()
         if showsTimeline {
             let widget = timeline ?? DayTimelineWidget(look: look) { [weak self] in self?.menuItems(.timeline) ?? [] }
             timeline = widget
@@ -216,6 +219,47 @@ final class MenubarDesk {
             timeline?.close()
             timeline = nil
         }
+    }
+
+    // MARK: YouTube Music
+
+    /// Stops the YouTube Music player for good, shown or hidden: its hidden
+    /// page, its audio and its window. Switching it off only hides it.
+    func closeEncore() {
+        encore?.close()
+        encore = nil
+        noteEncoreRunning()
+        if showsEncore { showsEncore = false }
+    }
+
+    /// Tells the Settings process, through the defaults, whether the player
+    /// runs, so Privacy lists it while it's hidden too.
+    private func noteEncoreRunning() {
+        let running = encore != nil
+        if UserDefaults.standard.bool(forKey: Self.encoreRunningKey) != running {
+            UserDefaults.standard.set(running, forKey: Self.encoreRunningKey)
+        }
+    }
+
+    /// Adds the fork's entries to the menu of Menubar's own menu bar icon, in
+    /// a group of their own above the one that ends with Quit: Open YouTube
+    /// Music while the player isn't on the desktop, and Close YouTube Music
+    /// while it runs, shown or hidden. A hidden player gets both.
+    func addingControlMenuItems(to menu: NSMenu) -> NSMenu {
+        var items: [NSMenuItem] = []
+        if !showsEncore {
+            items.append(DeskMenu.item(String(localized: "Open YouTube Music")) { [weak self] in self?.showsEncore = true })
+        }
+        if encore != nil {
+            items.append(DeskMenu.item(String(localized: "Close YouTube Music")) { [weak self] in self?.closeEncore() })
+        }
+        guard !items.isEmpty else { return menu }
+        let index = menu.items.lastIndex(where: \.isSeparatorItem) ?? menu.items.count
+        for item in items.reversed() {
+            menu.insertItem(item, at: index)
+        }
+        menu.insertItem(.separator(), at: index)
+        return menu
     }
 
     // MARK: Menus

@@ -86,6 +86,21 @@ final class DeskPanel: NSObject, NSWindowDelegate {
         panel.level = floating ? .floating : Self.level
     }
 
+    /// Whether the panel is on the screen, covered or not; false once it's taken off.
+    var isShown: Bool {
+        panel.isVisible
+    }
+
+    /// Takes the panel off the screen, or puts it back, without closing it.
+    func setShown(_ shown: Bool) {
+        guard shown != panel.isVisible else { return }
+        if shown {
+            panel.orderFrontRegardless()
+        } else {
+            panel.orderOut(nil)
+        }
+    }
+
     /// While moving, the card drags from anywhere in it and shows a dashed
     /// outline; otherwise clicks go to the widget.
     func setMoving(_ moving: Bool) {

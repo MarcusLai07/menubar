@@ -22,7 +22,8 @@ the items under New and Fixed.
 
 ### Changed
 
-- **Privacy lists the YouTube Music player's network use.** While the player is on the desktop, Privacy says what it contacts: the music.youtube.com page that plays the audio, YouTube Music's web API, YouTube's image servers for cover art, and Google's sign-in page when you sign in. Before, Privacy left it out.
+- **Switching the YouTube Music player off now hides it instead of closing it.** The music pauses and you stay signed in, so it comes back as you left it. The menu of Menubar's menu bar icon can open the player too, and Close YouTube Music there stops it completely.
+- **Privacy lists the YouTube Music player's network use.** While the player runs, on the desktop or hidden, Privacy says what it contacts: the music.youtube.com page that plays the audio, YouTube Music's web API, YouTube's image servers for cover art, and Google's sign-in page when you sign in. Before, Privacy left it out.
 
 ### Fixed
 

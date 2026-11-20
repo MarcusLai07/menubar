@@ -166,9 +166,15 @@ struct MenubarPrivacyNetworkNote: View {
     @AppStorage(MenubarDesk.serviceStatusKey) private var showsServiceStatus = false
     @AppStorage(MenubarDesk.connectionKey) private var showsConnection = false
     @AppStorage(MenubarDesk.encoreKey) private var showsEncore = false
+    /// Switched off, the player is only hidden, and its page stays online until it's closed.
+    @AppStorage(MenubarDesk.encoreRunningKey) private var encoreRuns = false
+
+    private var encoreGoesOnline: Bool {
+        showsEncore || encoreRuns
+    }
 
     private var widgetsGoOnline: Bool {
-        showsServiceStatus || showsConnection || showsEncore
+        showsServiceStatus || showsConnection || encoreGoesOnline
     }
 
     var body: some View {
@@ -199,12 +205,12 @@ struct MenubarPrivacyNetworkNote: View {
                 Text("Every 30 seconds while you can see it: a ping to your router, a question about apple.com to your DNS server, and a visit to captive.apple.com, the page macOS itself loads to spot Wi-Fi sign-in pages.")
             }
         }
-        if showsEncore {
+        if encoreGoesOnline {
             LabeledContent("YouTube Music") {
-                Text("On the desktop").foregroundStyle(ThawInk.supporting)
+                Text(showsEncore ? "On the desktop" : "Hidden, still running").foregroundStyle(ThawInk.supporting)
             }
             .annotation {
-                Text("A hidden music.youtube.com page plays the audio and loads what the website loads. Home, search, your library and lyrics come from YouTube Music's web API, and cover art from YouTube's image servers. When you're signed in, these carry your YouTube sign-in. Sign in with Google opens Google's own sign-in page.")
+                Text("A hidden music.youtube.com page plays the audio and loads what the website loads. Home, search, your library and lyrics come from YouTube Music's web API, and cover art from YouTube's image servers. When you're signed in, these carry your YouTube sign-in. Sign in with Google opens Google's own sign-in page. Switching the player off only hides it; Close YouTube Music, in \(Constants.displayName)'s menu, stops all of this.")
             }
         }
         if widgetsGoOnline {
