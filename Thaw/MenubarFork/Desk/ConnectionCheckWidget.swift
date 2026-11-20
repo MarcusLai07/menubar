@@ -24,7 +24,12 @@ final class ConnectionBoard {
 /// Clicking the card checks again.
 @MainActor
 final class ConnectionCheckWidget {
-    static let size = CGSize(width: 340, height: 212)
+    static let defaultSize = CGSize(width: 340, height: 212)
+
+    /// The card's size: what it was resized to, or its default.
+    static var size: CGSize {
+        DeskDisplays.cardSize(.connection, fallback: defaultSize)
+    }
 
     private let board = ConnectionBoard()
     private let look: DeskLook
@@ -48,7 +53,8 @@ final class ConnectionCheckWidget {
             makePanel()
             watchNetwork()
         } else {
-            place(force: false)
+            // A size reset in Settings puts it back at its place at the new size.
+            place(force: panel?.frame.size != Self.size)
         }
         panel?.setMoving(isMoving)
     }
@@ -81,10 +87,24 @@ final class ConnectionCheckWidget {
         placedFrom = UserDefaults.standard.string(forKey: DeskCardKind.connection.placeKey)
         let view = ConnectionCheckView(board: board, look: look) { [weak self] in self?.checkNow() }
         let host = DeskHostingView(rootView: view)
+        // Fill the panel instead of pinning it to the content's height, so a drag
+        // on the top or bottom edge resizes the card and its content reflows.
+        host.sizingOptions = []
         host.contextMenu = { [weak self] in self?.contextMenu() }
-        let panel = DeskPanel(frame: DeskDisplays.cardFrame(.connection, size: Self.size), isMovable: true, content: host)
+        let panel = DeskPanel(
+            frame: DeskDisplays.cardFrame(.connection, size: Self.size),
+            isMovable: true,
+            content: host,
+            editEdges: .all,
+            minSize: DeskCardKind.connection.minSize,
+            maxSize: DeskCardKind.connection.maxSize
+        )
         panel.onVisibilityChange = { [weak self] _ in self?.restart() }
         panel.onMoved = { [weak self] frame in
+            self?.placedFrom = DeskDisplays.saveCard(.connection, frame: frame)
+        }
+        panel.onResized = { [weak self] frame in
+            DeskDisplays.saveCardSize(.connection, frame.size)
             self?.placedFrom = DeskDisplays.saveCard(.connection, frame: frame)
         }
         self.panel = panel
@@ -176,26 +196,40 @@ struct ConnectionCheckView: View {
     var body: some View {
         let reading = board.reading
         let verdict = reading.map(ConnectionCheckModel.verdict(for:))
-        DeskCard(title: String(localized: "Connection"), symbol: "network", badge: linkBadge(reading?.link), badgeColor: .secondary) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verdict?.title ?? String(localized: "Checking…"))
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(verdict.map { $0.state == .good ? Color.primary : DeskColors.color($0.state) } ?? .secondary)
-                    .lineLimit(1)
+        DeskCard(title: String(localized: "Connection"), symbol: "network", badge: linkBadge(reading?.link), badgeColor: .secondary, look: look) {
+            // A card resized shorter drops the four steps first, then the line under the verdict.
+            ViewThatFits(in: .vertical) {
+                VStack(alignment: .leading, spacing: 12) {
+                    verdictView(verdict, showsDetail: true)
+                    Spacer(minLength: 0)
+                    if let reading {
+                        ConnectionSteps(reading: reading)
+                    }
+                }
+                verdictView(verdict, showsDetail: true)
+                verdictView(verdict, showsDetail: false)
+            }
+        }
+        .opacity(board.isChecking && reading == nil ? 0.7 : 1)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onClick)
+    }
+
+    /// The big verdict, such as Online, with the line under it when there's room.
+    private func verdictView(_ verdict: ConnectionVerdict?, showsDetail: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verdict?.title ?? String(localized: "Checking…"))
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(verdict.map { $0.state == .good ? Color.primary : DeskColors.color($0.state) } ?? .secondary)
+                .lineLimit(1)
+            if showsDetail {
                 Text(verdict?.detail ?? " ")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
-            if let reading {
-                ConnectionSteps(reading: reading)
-            }
         }
-        .opacity(board.isChecking && reading == nil ? 0.7 : 1)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onClick)
     }
 
     private func linkBadge(_ link: ConnectionLink?) -> String? {

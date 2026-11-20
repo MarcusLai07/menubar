@@ -9,8 +9,9 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// The look every desktop widget shares: the theme's accent, or the
-/// system's without a theme, for light and dark.
+/// A desktop widget's look: the theme's accent, or the system's without a
+/// theme, for light and dark, and the widget's own opacity, glass and accent
+/// from its settings.
 @MainActor
 @Observable
 final class DeskLook {
@@ -18,9 +19,27 @@ final class DeskLook {
 
     var accentLight: Color?
     var accentDark: Color?
+    var opacity: Double = 1
+    var blur = true
+    /// The widget's own accent, over the theme's.
+    var customAccent: Color?
 
     func accent(_ scheme: ColorScheme) -> Color {
-        (scheme == .dark ? accentDark : accentLight) ?? .accentColor
+        customAccent ?? (scheme == .dark ? accentDark : accentLight) ?? .accentColor
+    }
+
+    /// The widget look customAccent was last taken from.
+    @ObservationIgnored private var appliedAccent: String?
+
+    /// Takes the widget's own look. Unchanged values change nothing, so the
+    /// widget isn't redrawn for every setting.
+    func apply(_ widget: DeskWidgetLook) {
+        if opacity != widget.opacity { opacity = widget.opacity }
+        if blur != widget.blur { blur = widget.blur }
+        if appliedAccent != widget.accent {
+            appliedAccent = widget.accent
+            customAccent = widget.accent.flatMap(MenubarThemeColor.color).map { Color(cgColor: $0) }
+        }
     }
 
     /// The theme's widget colours ([light, dark] hex) the accent was last taken from.
@@ -53,7 +72,9 @@ struct DeskCard<Content: View>: View {
     var symbol: String
     var badge: String?
     var badgeColor: Color = .secondary
+    var look: DeskLook
     @ViewBuilder var content: () -> Content
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -74,16 +95,36 @@ struct DeskCard<Content: View>: View {
                         .lineLimit(1)
                 }
             }
-            .foregroundStyle(.secondary)
+            // The title takes the card's own accent, when it has one.
+            .foregroundStyle(look.customAccent ?? Color.secondary)
             content()
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(DeskGlass(cornerRadius: DeskLook.cornerRadius))
+        .background {
+            if look.blur {
+                DeskGlass(cornerRadius: DeskLook.cornerRadius)
+            } else {
+                // Without the glass, a plain tint keeps the text readable on any wallpaper.
+                RoundedRectangle(cornerRadius: DeskLook.cornerRadius, style: .continuous)
+                    .fill(Color.black.opacity(scheme == .dark ? 0.35 : 0.12))
+            }
+        }
         .overlay(
             RoundedRectangle(cornerRadius: DeskLook.cornerRadius, style: .continuous)
                 .strokeBorder(.primary.opacity(0.1), lineWidth: 1)
         )
+        .opacity(look.opacity)
+    }
+}
+
+/// Fades a widget that has no card frame of its own, such as the player, to its look's opacity.
+struct DeskLookOpacity<Content: View>: View {
+    var look: DeskLook
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        content().opacity(look.opacity)
     }
 }
 

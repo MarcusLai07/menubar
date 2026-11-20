@@ -15,11 +15,13 @@ import AppKit
 @MainActor
 final class EncoreWidget {
     static let defaultSize = CGSize(width: 460, height: 640)
-    static let minSize = CGSize(width: 380, height: 520)
-    static let maxSize = CGSize(width: 900, height: 1200)
-    static let sizeKey = "menubarDeskEncoreSize"
 
-    /// Kept for parity with the other desktop widgets; Encore draws its own look.
+    /// The size it was resized to, or the default.
+    static var size: CGSize {
+        DeskDisplays.cardSize(.encore, fallback: defaultSize)
+    }
+
+    /// The player draws its own colours; from its look it takes only the opacity.
     private let look: DeskLook
     private let menu: () -> [NSMenuItem]
     private var panel: DeskPanel?
@@ -40,6 +42,9 @@ final class EncoreWidget {
         self.model = model
         if panel == nil {
             makePanel(model: model)
+        } else {
+            // A size reset in Settings puts it back at its place at the new size.
+            place(force: panel?.frame.size != Self.size)
         }
         panel?.setShown(true)
         panel?.setMoving(isMoving)
@@ -66,7 +71,7 @@ final class EncoreWidget {
         let stored = UserDefaults.standard.string(forKey: DeskCardKind.encore.placeKey)
         guard force || stored != placedFrom else { return }
         placedFrom = stored
-        panel.setFrame(DeskDisplays.cardFrame(.encore, size: panel.frame.size))
+        panel.setFrame(DeskDisplays.cardFrame(.encore, size: Self.size))
     }
 
     /// Stops the player for good: its hidden page, its audio and its window.
@@ -87,23 +92,26 @@ final class EncoreWidget {
 
     private func makePanel(model: EncoreModel) {
         placedFrom = UserDefaults.standard.string(forKey: DeskCardKind.encore.placeKey)
-        let size = Self.savedSize()
-        let host = DeskHostingView(rootView: WidgetRoot().environment(model))
+        let host = DeskHostingView(rootView: DeskLookOpacity(look: look) { WidgetRoot().environment(model) })
+        // Fill the panel instead of pinning it to the content's height, so a drag
+        // on the top or bottom edge resizes the card and its content reflows.
+        host.sizingOptions = []
         host.contextMenu = { [weak self] in self?.contextMenu() }
         let panel = DeskPanel(
-            frame: DeskDisplays.cardFrame(.encore, size: size),
+            frame: DeskDisplays.cardFrame(.encore, size: Self.size),
             isMovable: true,
             content: host,
             resizable: true,
-            minSize: Self.minSize,
-            maxSize: Self.maxSize
+            editEdges: .all,
+            minSize: DeskCardKind.encore.minSize,
+            maxSize: DeskCardKind.encore.maxSize
         )
         panel.setFloating(model.floats)
         panel.onMoved = { [weak self] frame in
             self?.placedFrom = DeskDisplays.saveCard(.encore, frame: frame)
         }
         panel.onResized = { [weak self] frame in
-            Self.saveSize(frame.size)
+            DeskDisplays.saveCardSize(.encore, frame.size)
             self?.placedFrom = DeskDisplays.saveCard(.encore, frame: frame)
         }
         self.panel = panel
@@ -115,21 +123,5 @@ final class EncoreWidget {
             menu.addItem(item)
         }
         return menu
-    }
-
-    private static func savedSize() -> CGSize {
-        guard let parts = UserDefaults.standard.string(forKey: sizeKey)?.split(separator: "|"),
-              parts.count == 2, let width = Double(parts[0]), let height = Double(parts[1])
-        else {
-            return defaultSize
-        }
-        return CGSize(
-            width: min(max(width, minSize.width), maxSize.width),
-            height: min(max(height, minSize.height), maxSize.height)
-        )
-    }
-
-    private static func saveSize(_ size: CGSize) {
-        UserDefaults.standard.set("\(Int(size.width.rounded()))|\(Int(size.height.rounded()))", forKey: sizeKey)
     }
 }

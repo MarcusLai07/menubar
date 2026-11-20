@@ -9,116 +9,115 @@ import EventKit
 import SwiftUI
 import ThawUI
 
-/// Settings › Desktop Widgets: a map of the displays to place every desktop
-/// widget on, then each widget's own settings. The menu bar's widgets have
-/// their own page, Menubar Widgets.
+/// Settings › Desktop Widgets: tiles to switch each widget on or off, a map
+/// of the displays to place them on, an Edit Widgets button to move and
+/// resize them on the desktop itself, and below, the chosen widget's size,
+/// look and own settings. The menu bar's widgets have their own page,
+/// Menubar Widgets.
 struct MenubarDesktopWidgetsPane: View {
     @Bindable private var desk = MenubarFork.desk
     @Bindable private var visualizer = MenubarFork.visualizer
+    /// Follows edit mode wherever it's turned on or off: here, from a
+    /// widget's menu, or with Done or Esc on the desktop.
+    @AppStorage(MenubarVisualizer.movingKey) private var isEditing = false
+    @State private var selection: DeskWidgetID = .serviceStatus
 
     private var anyOn: Bool {
-        desk.showsServiceStatus || desk.showsConnection || desk.showsTimeline || desk.showsEncore || !visualizer.desktopWidgets.isEmpty
+        DeskWidgetID.allCases.contains { isOn($0) }
     }
 
     var body: some View {
         ThawForm {
+            ThawSection("Widgets") {
+                DeskWidgetTiles(selection: $selection, isOn: isOn, setOn: setOn)
+                    .annotation("Switch a widget on or off, and click it to set it up below.")
+            }
             ThawSection("Arrange") {
                 if anyOn {
-                    DeskMapView(desk: desk, visualizer: visualizer)
-                        .annotation("Drag a widget to move it, onto any display. Drop the Timeline near the left or right edge of a display. The shaded parts are the menu bar and the Dock.")
-                    Toggle("Move widgets on the desktop", isOn: $desk.isMoving)
-                        .annotation("Lets you drag the cards and the Visualizer's widgets on the desktop itself. Turn it off afterwards so clicks work again.")
+                    DeskMapView(desk: desk, visualizer: visualizer, selection: $selection)
+                        .annotation("Click a widget to set it up, or drag it to move it, onto any display. Drop the Timeline near the left or right edge of a display. The shaded parts are the menu bar and the Dock.")
                 } else {
-                    Text("Turn on a widget below, and it shows up here to place.")
+                    Text("Switch on a widget above, and it shows up here to place.")
                         .foregroundStyle(ThawInk.supporting)
                 }
-            }
-            ThawSection("YouTube Music") {
-                Toggle("Show the YouTube Music player", isOn: $desk.showsEncore)
-                    .annotation(
-                        "A YouTube Music player on your desktop, showing the same home, search and playlists as music.youtube.com. Resize it to taste; sign in from the player's own menu.",
-                        more: "It sits behind your windows and the music keeps playing while it's covered, or you can float it above everything. It keeps a hidden music.youtube.com page running to play the audio. Switching it off hides the player and pauses the music, and keeps you signed in; the menu of the menu bar icon opens it, and its Close YouTube Music stops it."
-                    )
-            }
-            ThawSection("Service Status") {
-                Toggle("Show Service Status", isOn: $desk.showsServiceStatus)
-                    .annotation("Whether the services you pick are up, from their public status pages, checked every five minutes. Click a service to open its page.")
-                if desk.showsServiceStatus {
-                    services
+                LabeledContent("On the desktop") {
+                    Button(isEditing ? "Done Editing" : "Edit Widgets") { isEditing.toggle() }
+                        .buttonStyle(.settingsGlass)
                 }
+                .annotation("Drag the widgets on the desktop itself, and resize them by the handles on their edges. Click Done, or press Esc, when you've finished: until then, clicking a widget moves it.")
             }
-            ThawSection("Connection") {
-                Toggle("Show Connection", isOn: $desk.showsConnection)
-                    .annotation(
-                        "Is it you or the internet? Times a ping to your router, a question to its DNS server and a visit to Apple's test page every 30 seconds while you can see it.",
-                        more: "The test page is the one macOS itself loads to spot Wi-Fi sign-in pages. Nothing else leaves your Mac."
-                    )
-            }
-            ThawSection("Timeline") {
-                Toggle("Show Timeline", isOn: $desk.showsTimeline)
-                    .annotation("Today's calendar down one edge of a display, from the top of the screen to the bottom. Point at it to read an event, and click Join for a video call.")
-                if desk.showsTimeline {
-                    MenubarTimelineSettings(desk: desk)
-                }
-            }
-            ThawSection("Visualizer") {
-                visualizerWidgets
+            DeskWidgetInspector(id: selection, isOn: isOn(selection), desk: desk, visualizer: visualizer)
+        }
+        .onAppear {
+            if !isOn(selection), let first = DeskWidgetID.allCases.first(where: isOn) {
+                selection = first
             }
         }
     }
 
-    private var services: some View {
-        LabeledContent("Services") {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(118), alignment: .leading), count: 3), alignment: .leading, spacing: 6) {
-                ForEach(ServiceStatusModel.catalog) { service in
-                    Toggle(service.name, isOn: Binding(
-                        get: { desk.serviceIDs.contains(service.id) },
-                        set: { isOn in
-                            if isOn {
-                                desk.serviceIDs.insert(service.id)
-                            } else {
-                                desk.serviceIDs.remove(service.id)
-                            }
-                        }
-                    ))
-                    .toggleStyle(.thawCheckbox)
-                }
-            }
+    private func isOn(_ id: DeskWidgetID) -> Bool {
+        switch id {
+        case .serviceStatus: desk.showsServiceStatus
+        case .connection: desk.showsConnection
+        case .timeline: desk.showsTimeline
+        case .encore: desk.showsEncore
+        case .bars, .ring, .wave: id.visualizer.map(visualizer.desktopWidgets.contains) ?? false
         }
     }
 
-    /// The DeskViz widgets, drawn by the Visualizer's helper from what your Mac plays.
-    @ViewBuilder
-    private var visualizerWidgets: some View {
-        LabeledContent("On the desktop") {
-            HStack(spacing: 12) {
-                ForEach(MenubarVisualizerDeskWidget.allCases) { widget in
-                    Toggle(widget.title, isOn: Binding(
-                        get: { visualizer.desktopWidgets.contains(widget) },
-                        set: { isOn in
-                            if isOn {
-                                visualizer.desktopWidgets.insert(widget)
-                            } else {
-                                visualizer.desktopWidgets.remove(widget)
-                            }
-                        }
-                    ))
-                    .toggleStyle(.thawCheckbox)
-                }
+    private func setOn(_ id: DeskWidgetID, _ on: Bool) {
+        switch id {
+        case .serviceStatus: desk.showsServiceStatus = on
+        case .connection: desk.showsConnection = on
+        case .timeline: desk.showsTimeline = on
+        case .encore: desk.showsEncore = on
+        case .bars, .ring, .wave:
+            guard let widget = id.visualizer else { return }
+            if on {
+                visualizer.desktopWidgets.insert(widget)
+            } else {
+                visualizer.desktopWidgets.remove(widget)
             }
         }
-        .annotation("Live bars for whatever your Mac is playing, on your wallpaper. They pause while covered, and rest when nothing plays. The bars in the menu bar are in Menubar Widgets.")
-        if !visualizer.desktopWidgets.isEmpty {
-            Picker("Colours", selection: $visualizer.desktopColours) {
-                ForEach(MenubarVisualizerDeskColours.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.menu)
+        if on { selection = id }
+    }
+}
+
+extension DeskWidgetID {
+    var title: String {
+        switch self {
+        case .serviceStatus: String(localized: "Service Status")
+        case .connection: String(localized: "Connection")
+        case .timeline: String(localized: "Timeline")
+        case .encore: String(localized: "YouTube Music")
+        case .bars, .ring, .wave: visualizer?.title ?? rawValue
+        }
+    }
+
+    /// The same symbol and colour as on the map.
+    var symbol: String {
+        switch self {
+        case .serviceStatus: "server.rack"
+        case .connection: "network"
+        case .timeline: "calendar.day.timeline.left"
+        case .encore: "music.note"
+        case .bars, .ring, .wave: "waveform"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .serviceStatus: .blue
+        case .connection: .teal
+        case .timeline: .orange
+        case .encore: .pink
+        case .bars, .ring, .wave: .purple
         }
     }
 }
 
 /// The Timeline's own settings, and which calendars it reads.
-private struct MenubarTimelineSettings: View {
+struct MenubarTimelineSettings: View {
     @Bindable var desk: MenubarDesk
     @State private var access = TimelineCalendar.access
     @State private var calendars: [TimelineCalendar.Choice] = []
@@ -152,6 +151,20 @@ private struct MenubarTimelineSettings: View {
                 .font(.callout)
                 .foregroundStyle(ThawInk.supporting)
         }
+        LabeledContent("Width") {
+            HStack(spacing: 8) {
+                Slider(
+                    value: Binding(get: { Double(desk.timelineWidth) }, set: { desk.timelineWidth = CGFloat($0) }),
+                    in: Double(TimelineGeometry.widths.lowerBound) ... Double(TimelineGeometry.widths.upperBound),
+                    step: 20
+                )
+                .frame(width: 200)
+                Text(verbatim: "\(Int(desk.timelineWidth)) pt")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .annotation("Wider shows more of each event's title.")
         Picker("Hours", selection: $desk.timelineHours) {
             ForEach(TimelineHours.allCases) { Text($0.title).tag($0) }
         }

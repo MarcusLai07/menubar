@@ -20,8 +20,17 @@ the items under New and Fixed.
 
 ## [Unreleased]
 
+### New
+
+- **A new Desktop Widgets page.** Tiles at the top switch each widget on or off. Click a tile, or a widget on the map, to set it up in the section below: its size, its look and its own settings.
+- **Edit the widgets on the desktop.** Edit Widgets, in Desktop Widgets or any widget's right-click menu, puts handles on every widget: drag one to move it, or drag a handle on an edge or corner to make it wider, narrower, taller or shorter, within limits. A bar at the top of each display has the Done button, and Esc stops too. A short Service Status scrolls through its services, a short Connection card leaves out its four steps, and the YouTube Music player now goes down to 320 points tall. Each widget keeps its size, and Reset in Desktop Widgets puts it back.
+- **A look for each widget.** Set how see-through each widget is. Service Status and Connection can sit on frosted glass or a plain tint, and they and the Timeline can take an accent colour of their own instead of the theme's.
+- **A wider Timeline.** Drag its inner edge while editing, or use its Width slider, from 300 to 520 points, to show more of each event's title.
+- **The YouTube Music player is on the map** in Desktop Widgets, where you can drag it like the other widgets.
+
 ### Changed
 
+- **"Move widgets on the desktop" is now Edit Widgets,** which also resizes, and the Timeline joins in.
 - **Switching the YouTube Music player off now hides it instead of closing it.** The music pauses and you stay signed in, so it comes back as you left it. The menu of Menubar's menu bar icon can open the player too, and Close YouTube Music there stops it completely.
 - **Privacy lists the YouTube Music player's network use.** While the player runs, on the desktop or hidden, Privacy says what it contacts: the music.youtube.com page that plays the audio, YouTube Music's web API, YouTube's image servers for cover art, and Google's sign-in page when you sign in. Before, Privacy left it out.
 

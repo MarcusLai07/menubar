@@ -265,7 +265,16 @@ nonisolated enum DayTimelineModel {
 /// Distances are measured from the screen edge, so a strip on the right
 /// edge is the left one mirrored.
 nonisolated struct TimelineGeometry: Equatable {
-    static let width: CGFloat = 300
+    static let defaultWidth: CGFloat = 300
+    /// The strip's widths to choose from: no narrower than the ruler and the
+    /// event card beside it, and wider to show more of each title.
+    static let widths: ClosedRange<CGFloat> = 300 ... 520
+
+    /// A saved width kept within widths; nothing saved is the default.
+    static func width(saved: CGFloat) -> CGFloat {
+        saved > 0 ? min(max(saved, widths.lowerBound), widths.upperBound) : defaultWidth
+    }
+
     /// The ruler: the hour numbers, the marks and the event bars. It takes
     /// the pointer; the rest of the strip lets clicks through to the desktop.
     static let bandWidth: CGFloat = 64

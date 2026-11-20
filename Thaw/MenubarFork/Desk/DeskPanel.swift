@@ -25,8 +25,15 @@ final class DeskPanel: NSObject, NSWindowDelegate {
     private let content: NSView
     private var shield: DeskMoveShield?
     private var occlusionObserver: (any NSObjectProtocol)?
-    /// Whether the widget can be dragged while widgets are being moved.
+    /// Whether the widget can be dragged while widgets are being edited.
     private let isMovable: Bool
+    /// The edges that resize it while widgets are being edited. A panel made
+    /// resizable can also be resized from its window edges at any time.
+    private var editEdges: DeskEdges
+    /// Whether editing draws an outline round it, or only grips on its edges.
+    private let showsOutline: Bool
+    private let minSize: CGSize
+    private let maxSize: CGSize
     private(set) var isVisible = false
     /// Whether the panel is the key window, for a widget's keyboard shortcuts.
     var isKey: Bool { panel.isKeyWindow }
@@ -37,8 +44,21 @@ final class DeskPanel: NSObject, NSWindowDelegate {
     /// Called with the new frame when the person finishes resizing a resizable panel.
     var onResized: ((CGRect) -> Void)?
 
-    init(frame: CGRect, isMovable: Bool, content: NSView, resizable: Bool = false, minSize: CGSize? = nil, maxSize: CGSize? = nil) {
+    init(
+        frame: CGRect,
+        isMovable: Bool,
+        content: NSView,
+        resizable: Bool = false,
+        editEdges: DeskEdges = [],
+        showsOutline: Bool = true,
+        minSize: CGSize? = nil,
+        maxSize: CGSize? = nil
+    ) {
         self.isMovable = isMovable
+        self.editEdges = editEdges
+        self.showsOutline = showsOutline
+        self.minSize = minSize ?? .zero
+        self.maxSize = maxSize ?? CGSize(width: 10000, height: 10000)
         self.content = content
         var style: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
         if resizable { style.insert(.resizable) }
@@ -101,19 +121,33 @@ final class DeskPanel: NSObject, NSWindowDelegate {
         }
     }
 
-    /// While moving, the card drags from anywhere in it and shows a dashed
-    /// outline; otherwise clicks go to the widget.
+    /// While widgets are being edited, the widget drags from its middle,
+    /// resizes from its edges and shows an outline with handles; otherwise
+    /// clicks go to the widget.
     func setMoving(_ moving: Bool) {
-        guard isMovable, moving != (shield != nil), let container = panel.contentView else { return }
+        guard isMovable || !editEdges.isEmpty, moving != (shield != nil), let container = panel.contentView else { return }
         if moving {
             let shield = DeskMoveShield(frame: container.bounds)
             shield.autoresizingMask = [.width, .height]
+            shield.isMovable = isMovable
+            shield.edges = editEdges
+            shield.showsOutline = showsOutline
+            shield.minSize = minSize
+            shield.maxSize = maxSize
+            shield.onResized = { [weak self] frame in self?.onResized?(frame) }
             container.addSubview(shield)
             self.shield = shield
         } else {
             shield?.removeFromSuperview()
             shield = nil
         }
+    }
+
+    /// Changes which edges resize it while editing, as when the Timeline
+    /// moves to the other side of its display.
+    func setEditEdges(_ edges: DeskEdges) {
+        editEdges = edges
+        shield?.edges = edges
     }
 
     func close() {
@@ -149,34 +183,6 @@ final class DeskPanel: NSObject, NSWindowDelegate {
 
     /// Set while the frame is changed in code, which isn't a drag.
     private var isPlacing = false
-}
-
-/// Lies over a card while widgets are being moved: takes every click, drags
-/// the window and draws a dashed outline so it's clear the card is movable.
-private final class DeskMoveShield: NSView {
-    override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
-        true
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        frame.contains(point) ? self : nil
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        window?.performDrag(with: event)
-    }
-
-    override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .openHand)
-    }
-
-    override func draw(_: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), xRadius: DeskLook.cornerRadius, yRadius: DeskLook.cornerRadius)
-        path.lineWidth = 2
-        path.setLineDash([6, 4], count: 2, phase: 0)
-        NSColor.controlAccentColor.withAlphaComponent(0.9).setStroke()
-        path.stroke()
-    }
 }
 
 /// Hosts a widget's SwiftUI view in a window of a background app: the first

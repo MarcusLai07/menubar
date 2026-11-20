@@ -119,6 +119,40 @@ struct DeskPlacementTests {
         #expect(DeskCardKind.serviceStatus.placeKey == "menubarDeskPlaceServiceStatus")
         #expect(DeskCardKind.connection.placeKey == "menubarDeskPlaceConnection")
         #expect(DeskCardKind.connection.legacyPlaceKey == "menubarDeskPlace.connection")
+        #expect(DeskCardKind.serviceStatus.sizeKey == "menubarDeskSizeServiceStatus")
+        #expect(DeskCardKind.encore.sizeKey == "menubarDeskEncoreSize", "Encore keeps the size it saved before")
+    }
+
+    // MARK: Sizes
+
+    @Test("A size reads back the way it was written, and anything else isn't one")
+    func storedSize() {
+        #expect(DeskPlacement.stored(CGSize(width: 340.4, height: 212.6)) == "340|213")
+        #expect(DeskPlacement.size(from: "340|213") == CGSize(width: 340, height: 213))
+        #expect(DeskPlacement.size(from: "0|213") == nil)
+        #expect(DeskPlacement.size(from: "340") == nil)
+        #expect(DeskPlacement.size(from: "wide|tall") == nil)
+        #expect(DeskPlacement.size(from: nil) == nil)
+    }
+
+    @Test("A resized card keeps its width and height within its limits")
+    func cardSizes() {
+        let rows = CGSize(width: 320, height: 166)
+        #expect(DeskCardKind.serviceStatus.size(saved: nil, fallback: rows) == rows, "Never resized: its default")
+        #expect(DeskCardKind.serviceStatus.size(saved: "480|120", fallback: rows) == CGSize(width: 480, height: 120), "Shorter than its rows")
+        #expect(DeskCardKind.serviceStatus.size(saved: "2000|40", fallback: rows) == CGSize(width: 640, height: 94))
+        #expect(DeskCardKind.connection.size(saved: "100|900", fallback: CGSize(width: 340, height: 212)) == CGSize(width: 300, height: 400))
+        #expect(DeskCardKind.connection.size(saved: "340|120", fallback: CGSize(width: 340, height: 212)) == CGSize(width: 340, height: 120))
+        #expect(DeskCardKind.encore.size(saved: "600|2000", fallback: CGSize(width: 460, height: 640)) == CGSize(width: 600, height: 1200))
+        #expect(DeskCardKind.encore.size(saved: "100|100", fallback: CGSize(width: 460, height: 640)) == CGSize(width: 380, height: 320))
+    }
+
+    @Test("The timeline's width keeps within its range, and nothing saved is the default")
+    func timelineWidths() {
+        #expect(TimelineGeometry.width(saved: 0) == 300)
+        #expect(TimelineGeometry.width(saved: 200) == 300, "Narrower would cut off the event card")
+        #expect(TimelineGeometry.width(saved: 420) == 420)
+        #expect(TimelineGeometry.width(saved: 900) == 520)
     }
 
     // MARK: The map

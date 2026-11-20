@@ -130,6 +130,8 @@ nonisolated enum MenubarVisualizerModel {
         var isMoving: Bool
         /// The latest places chosen in Settings' map, if any.
         var places: MenubarVisualizerPlaces?
+        /// Each desktop widget's opacity, from its look in Desktop Widgets.
+        var desktopOpacity: [MenubarVisualizerDeskWidget: Double] = [:]
 
         /// The helper is needed for the menu bar bars or any desktop widget.
         var isActive: Bool {
@@ -162,9 +164,18 @@ nonisolated enum MenubarVisualizerModel {
                 desktop: MenubarVisualizerDeskWidget.allCases.filter(settings.desktop.contains).map(\.rawValue),
                 desktopColours: settings.desktopColours.rawValue,
                 moving: settings.isMoving,
-                places: settings.places
+                places: settings.places,
+                desktopOpacity: desktopOpacity(settings)
             )
         )
+    }
+
+    /// Only the widgets that aren't fully opaque, and nil when none, so the
+    /// snapshot stays as it was for someone who never changed a look.
+    private static func desktopOpacity(_ settings: Settings) -> [String: Double]? {
+        let faded = settings.desktopOpacity.filter { $0.value < 1 }
+        guard !faded.isEmpty else { return nil }
+        return Dictionary(uniqueKeysWithValues: faded.map { ($0.key.rawValue, $0.value) })
     }
 
     private static func menu(_ settings: Settings) -> [MenubarWidgetMenuEntry] {
@@ -186,7 +197,7 @@ nonisolated enum MenubarVisualizerModel {
         }
         menu.append(MenubarWidgetMenuEntry(
             id: "moving",
-            title: String(localized: "Move Desktop Widgets"),
+            title: String(localized: "Edit Desktop Widgets"),
             isChecked: settings.isMoving,
             isEnabled: !settings.desktop.isEmpty
         ))

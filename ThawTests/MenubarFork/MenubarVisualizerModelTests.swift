@@ -46,6 +46,15 @@ struct MenubarVisualizerModelTests {
         #expect(MenubarVisualizerModel.snapshot(settings(desktop: [.ring]), themeColors: nil).visualizer?.places == nil)
     }
 
+    @Test("A desktop widget faded in its look sends its opacity; fully opaque ones send none")
+    func opacity() {
+        var faded = settings(desktop: [.ring, .bars])
+        faded.desktopOpacity = [.ring: 0.6, .bars: 1]
+        #expect(MenubarVisualizerModel.snapshot(faded, themeColors: nil).visualizer?.desktopOpacity == ["ring": 0.6])
+        faded.desktopOpacity = [.ring: 1]
+        #expect(MenubarVisualizerModel.snapshot(faded, themeColors: nil).visualizer?.desktopOpacity == nil)
+    }
+
     @Test("The app's sizes and first places for the desktop widgets fit the area")
     func deskGeometry() {
         let area = CGRect(x: 0, y: 25, width: 1440, height: 875)

@@ -27,6 +27,45 @@ nonisolated enum DeskCardKind: String, CaseIterable {
     var legacyPlaceKey: String {
         "menubarDeskPlace.\(rawValue)"
     }
+
+    /// Where the card's size is saved once it's resized, as "width|height".
+    /// Encore keeps the key it has always used.
+    var sizeKey: String {
+        switch self {
+        case .serviceStatus: "menubarDeskSizeServiceStatus"
+        case .connection: "menubarDeskSizeConnection"
+        case .encore: "menubarDeskEncoreSize"
+        }
+    }
+
+    /// The smallest and largest the card can be resized to. The smallest
+    /// still shows the card's title and its first line: Service Status one
+    /// service, Connection its verdict, the player its header and controls.
+    var minSize: CGSize {
+        switch self {
+        case .serviceStatus: CGSize(width: 260, height: 94)
+        case .connection: CGSize(width: 300, height: 104)
+        case .encore: CGSize(width: 380, height: 320)
+        }
+    }
+
+    var maxSize: CGSize {
+        switch self {
+        case .serviceStatus: CGSize(width: 640, height: 720)
+        case .connection: CGSize(width: 640, height: 400)
+        case .encore: CGSize(width: 900, height: 1200)
+        }
+    }
+
+    /// The card's size from what's saved, within its limits, or fallback
+    /// when it was never resized.
+    func size(saved: String?, fallback: CGSize) -> CGSize {
+        guard let saved = DeskPlacement.size(from: saved) else { return fallback }
+        return CGSize(
+            width: min(max(saved.width, minSize.width), maxSize.width),
+            height: min(max(saved.height, minSize.height), maxSize.height)
+        )
+    }
 }
 
 /// A display as the desktop widgets see it, in global points with the
@@ -171,6 +210,21 @@ nonisolated enum DeskPlacement {
     static func timelineDrop(at point: CGPoint, displays: [DeskDisplay]) -> (display: String, edge: TimelineEdge)? {
         guard let display = self.display(for: CGRect(origin: point, size: .zero).insetBy(dx: -0.5, dy: -0.5), in: displays) else { return nil }
         return (display.id, point.x < display.frame.midX ? .left : .right)
+    }
+
+    /// Reads a size saved as "width|height".
+    static func size(from string: String?) -> CGSize? {
+        guard let parts = string?.split(separator: "|"), parts.count == 2,
+              let width = Double(parts[0]), let height = Double(parts[1]), width > 0, height > 0
+        else {
+            return nil
+        }
+        return CGSize(width: width, height: height)
+    }
+
+    /// A size as it's saved, in whole points.
+    static func stored(_ size: CGSize) -> String {
+        "\(Int(size.width.rounded()))|\(Int(size.height.rounded()))"
     }
 
     static func point(from string: String?) -> CGPoint? {

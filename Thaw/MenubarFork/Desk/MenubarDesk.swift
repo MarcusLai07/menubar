@@ -27,17 +27,26 @@ final class MenubarDesk {
     static let timelineEdgeKey = "menubarDeskTimelineEdge"
     static let timelineDisplayKey = "menubarDeskTimelineDisplay"
     static let timelineHoursKey = "menubarDeskTimelineHours"
+    static let timelineWidthKey = "menubarDeskTimelineWidth"
     static let timelineTitlesKey = "menubarDeskTimelineTitles"
     static let timelineHiddenCalendarsKey = "menubarDeskTimelineHiddenCalendars"
 
+    /// The theme's look, for the bar shown while editing.
     @ObservationIgnored private let look = DeskLook()
+    /// Each widget's own look, from its settings over the theme's.
+    @ObservationIgnored private let statusLook = DeskLook()
+    @ObservationIgnored private let connectionLook = DeskLook()
+    @ObservationIgnored private let timelineLook = DeskLook()
+    @ObservationIgnored private let encoreLook = DeskLook()
     @ObservationIgnored private var serviceStatus: ServiceStatusWidget?
     @ObservationIgnored private var connection: ConnectionCheckWidget?
     @ObservationIgnored private var timeline: DayTimelineWidget?
-    @ObservationIgnored private var encore: EncoreWidget?
+    @ObservationIgnored private(set) var encore: EncoreWidget?
+    /// The bar with the Done button while widgets are being edited; made in start.
+    @ObservationIgnored private var editBar: DeskEditBar?
     @ObservationIgnored private var observers: [NSKeyValueObservation] = []
     @ObservationIgnored private var screenObserver: (any NSObjectProtocol)?
-    @ObservationIgnored private weak var appState: AppState?
+    @ObservationIgnored private(set) weak var appState: AppState?
 
     var showsServiceStatus: Bool {
         get { bool(Self.serviceStatusKey, \.showsServiceStatus) }
@@ -98,6 +107,15 @@ final class MenubarDesk {
         set { set(newValue.rawValue, Self.timelineHoursKey, \.timelineHours) }
     }
 
+    /// How wide the timeline's strip is, in points.
+    var timelineWidth: CGFloat {
+        get {
+            access(keyPath: \.timelineWidth)
+            return TimelineGeometry.width(saved: CGFloat(UserDefaults.standard.double(forKey: Self.timelineWidthKey)))
+        }
+        set { set(Double(newValue), Self.timelineWidthKey, \.timelineWidth) }
+    }
+
     /// Off shows every event as Busy, for sharing the screen.
     var timelineShowsTitles: Bool {
         get {
@@ -113,6 +131,20 @@ final class MenubarDesk {
             return Set(UserDefaults.standard.stringArray(forKey: Self.timelineHiddenCalendarsKey) ?? [])
         }
         set { set(newValue.sorted(), Self.timelineHiddenCalendarsKey, \.timelineHiddenCalendars) }
+    }
+
+    /// Stands for every widget's look, so a view that reads one hears it change.
+    private var lookRevision = 0
+
+    /// A widget's own look, which Settings sets and the widget follows. The
+    /// Visualizer's widgets take theirs through MenubarVisualizer.
+    func look(of id: DeskWidgetID) -> DeskWidgetLook {
+        access(keyPath: \.lookRevision)
+        return DeskWidgetLook(stored: UserDefaults.standard.string(forKey: id.lookKey))
+    }
+
+    func setLook(_ look: DeskWidgetLook, of id: DeskWidgetID) {
+        set(look.stored, id.lookKey, \.lookRevision)
     }
 
     /// Shared with the Visualizer's desktop widgets, so one switch moves them all.
@@ -138,6 +170,7 @@ final class MenubarDesk {
     /// Called in the main app only.
     func start(appState: AppState) {
         self.appState = appState
+        editBar = DeskEditBar(look: look) { [weak self] in self?.isMoving = false }
         observers = [
             observe(\.menubarDeskServiceStatus),
             observe(\.menubarDeskServices),
@@ -150,10 +183,19 @@ final class MenubarDesk {
             observe(\.menubarDeskPlaceServiceStatus),
             observe(\.menubarDeskPlaceConnection),
             observe(\.menubarDeskTimelineHours),
+            observe(\.menubarDeskTimelineWidth),
             observe(\.menubarDeskTimelineTitles),
             observe(\.menubarDeskTimelineHiddenCalendars),
             observe(\.menubarVisualizerMoving),
             observe(\.menubarThemeWidgetColors),
+            observe(\.menubarDeskLookServiceStatus),
+            observe(\.menubarDeskLookConnection),
+            observe(\.menubarDeskLookTimeline),
+            observe(\.menubarDeskLookEncore),
+            // Settings resets a size by removing it.
+            observe(\.menubarDeskSizeServiceStatus),
+            observe(\.menubarDeskSizeConnection),
+            observe(\.menubarDeskEncoreSize),
         ]
         // A display plugged in, unplugged or rearranged: every widget goes back to its place.
         screenObserver = NotificationCenter.default.addObserver(
@@ -163,6 +205,7 @@ final class MenubarDesk {
                 self?.serviceStatus?.place(force: true)
                 self?.connection?.place(force: true)
                 self?.encore?.place(force: true)
+                self?.editBar?.refresh()
             }
         }
         apply()
@@ -178,10 +221,10 @@ final class MenubarDesk {
     /// Does nothing until start, so the Settings process never draws widgets.
     private func apply() {
         guard appState != nil else { return }
-        look.apply(MenubarThemes.widgetColors)
+        applyLooks()
         let moving = isMoving
         if showsServiceStatus {
-            let widget = serviceStatus ?? ServiceStatusWidget(look: look) { [weak self] in self?.menuItems(.serviceStatus) ?? [] }
+            let widget = serviceStatus ?? ServiceStatusWidget(look: statusLook) { [weak self] in self?.menuItems(.serviceStatus) ?? [] }
             serviceStatus = widget
             widget.show(ServiceStatusModel.services(from: UserDefaults.standard.string(forKey: Self.servicesKey)), isMoving: moving)
         } else {
@@ -189,7 +232,7 @@ final class MenubarDesk {
             serviceStatus = nil
         }
         if showsConnection {
-            let widget = connection ?? ConnectionCheckWidget(look: look) { [weak self] in self?.menuItems(.connection) ?? [] }
+            let widget = connection ?? ConnectionCheckWidget(look: connectionLook) { [weak self] in self?.menuItems(.connection) ?? [] }
             connection = widget
             widget.show(isMoving: moving)
         } else {
@@ -197,7 +240,7 @@ final class MenubarDesk {
             connection = nil
         }
         if showsEncore {
-            let widget = encore ?? EncoreWidget(look: look) { [weak self] in self?.menuItems(.encore) ?? [] }
+            let widget = encore ?? EncoreWidget(look: encoreLook) { [weak self] in self?.menuItems(.encore) ?? [] }
             encore = widget
             widget.show(isMoving: moving)
         } else {
@@ -206,18 +249,38 @@ final class MenubarDesk {
         }
         noteEncoreRunning()
         if showsTimeline {
-            let widget = timeline ?? DayTimelineWidget(look: look) { [weak self] in self?.menuItems(.timeline) ?? [] }
+            let widget = timeline ?? DayTimelineWidget(look: timelineLook) { [weak self] in self?.menuItems(.timeline) ?? [] }
             timeline = widget
             widget.show(DayTimelineWidget.Options(
                 display: timelineDisplay,
                 edge: timelineEdge,
+                width: timelineWidth,
                 hours: timelineHours,
                 showsTitles: timelineShowsTitles,
                 hiddenCalendars: timelineHiddenCalendars
             ))
+            widget.setMoving(moving)
         } else {
             timeline?.close()
             timeline = nil
+        }
+        if moving {
+            editBar?.show()
+        } else {
+            editBar?.close()
+        }
+    }
+
+    /// The theme's colours for every widget, and each widget's own look over them.
+    private func applyLooks() {
+        let colors = MenubarThemes.widgetColors
+        look.apply(colors)
+        let widgetLooks: [(DeskWidgetID, DeskLook)] = [
+            (.serviceStatus, statusLook), (.connection, connectionLook), (.timeline, timelineLook), (.encore, encoreLook),
+        ]
+        for (id, widgetLook) in widgetLooks {
+            widgetLook.apply(colors)
+            widgetLook.apply(DeskWidgetLook(stored: UserDefaults.standard.string(forKey: id.lookKey)))
         }
     }
 
@@ -239,116 +302,5 @@ final class MenubarDesk {
         if UserDefaults.standard.bool(forKey: Self.encoreRunningKey) != running {
             UserDefaults.standard.set(running, forKey: Self.encoreRunningKey)
         }
-    }
-
-    /// Adds the fork's entries to the menu of Menubar's own menu bar icon, in
-    /// a group of their own above the one that ends with Quit: Open YouTube
-    /// Music while the player isn't on the desktop, and Close YouTube Music
-    /// while it runs, shown or hidden. A hidden player gets both.
-    func addingControlMenuItems(to menu: NSMenu) -> NSMenu {
-        var items: [NSMenuItem] = []
-        if !showsEncore {
-            items.append(DeskMenu.item(String(localized: "Open YouTube Music")) { [weak self] in self?.showsEncore = true })
-        }
-        if encore != nil {
-            items.append(DeskMenu.item(String(localized: "Close YouTube Music")) { [weak self] in self?.closeEncore() })
-        }
-        guard !items.isEmpty else { return menu }
-        let index = menu.items.lastIndex(where: \.isSeparatorItem) ?? menu.items.count
-        for item in items.reversed() {
-            menu.insertItem(item, at: index)
-        }
-        menu.insertItem(.separator(), at: index)
-        return menu
-    }
-
-    // MARK: Menus
-
-    enum Widget {
-        case serviceStatus
-        case connection
-        case timeline
-        case encore
-    }
-
-    /// The entries at the end of every desktop widget's right-click menu.
-    private func menuItems(_ widget: Widget) -> [NSMenuItem] {
-        var items: [NSMenuItem] = []
-        if widget != .timeline {
-            let move = DeskMenu.item(String(localized: "Move Desktop Widgets")) { [weak self] in self?.isMoving.toggle() }
-            move.state = isMoving ? .on : .off
-            items.append(move)
-        }
-        items.append(DeskMenu.item(String(localized: "Widget Settings…"), symbol: "gearshape") { [weak self] in
-            guard let appState = self?.appState else { return }
-            appState.navigationState.settingsNavigationIdentifier = .menubarDesktopWidgets
-            appState.activate(withPolicy: appState.userWindowActivationPolicy)
-            appState.openWindow(.settings)
-        })
-        items.append(DeskMenu.item(String(localized: "Remove from Desktop"), symbol: "xmark.circle") { [weak self] in
-            switch widget {
-            case .serviceStatus: self?.showsServiceStatus = false
-            case .connection: self?.showsConnection = false
-            case .timeline: self?.showsTimeline = false
-            case .encore: self?.showsEncore = false
-            }
-        })
-        return items
-    }
-}
-
-extension UserDefaults {
-    // By key path, so changes made in the Settings process can be observed.
-    // Each is named after its key in MenubarDesk.
-    @objc dynamic var menubarDeskServiceStatus: Bool {
-        bool(forKey: MenubarDesk.serviceStatusKey)
-    }
-
-    @objc dynamic var menubarDeskServices: String? {
-        string(forKey: MenubarDesk.servicesKey)
-    }
-
-    @objc dynamic var menubarDeskConnection: Bool {
-        bool(forKey: MenubarDesk.connectionKey)
-    }
-
-    @objc dynamic var menubarDeskEncore: Bool {
-        bool(forKey: MenubarDesk.encoreKey)
-    }
-
-    @objc dynamic var menubarDeskPlaceEncore: String? {
-        string(forKey: DeskCardKind.encore.placeKey)
-    }
-
-    @objc dynamic var menubarDeskTimeline: Bool {
-        bool(forKey: MenubarDesk.timelineKey)
-    }
-
-    @objc dynamic var menubarDeskTimelineEdge: String? {
-        string(forKey: MenubarDesk.timelineEdgeKey)
-    }
-
-    @objc dynamic var menubarDeskTimelineDisplay: String? {
-        string(forKey: MenubarDesk.timelineDisplayKey)
-    }
-
-    @objc dynamic var menubarDeskPlaceServiceStatus: String? {
-        string(forKey: DeskCardKind.serviceStatus.placeKey)
-    }
-
-    @objc dynamic var menubarDeskPlaceConnection: String? {
-        string(forKey: DeskCardKind.connection.placeKey)
-    }
-
-    @objc dynamic var menubarDeskTimelineHours: String? {
-        string(forKey: MenubarDesk.timelineHoursKey)
-    }
-
-    @objc dynamic var menubarDeskTimelineTitles: Any? {
-        object(forKey: MenubarDesk.timelineTitlesKey)
-    }
-
-    @objc dynamic var menubarDeskTimelineHiddenCalendars: [String]? {
-        stringArray(forKey: MenubarDesk.timelineHiddenCalendarsKey)
     }
 }

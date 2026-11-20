@@ -114,6 +114,8 @@ final class DayTimelineWidget {
         /// The display's UUID; nil, or one not connected, is the main display.
         var display: String?
         var edge: TimelineEdge
+        /// The strip's width, in points.
+        var width: CGFloat
         var hours: TimelineHours
         var showsTitles: Bool
         var hiddenCalendars: Set<String>
@@ -147,10 +149,22 @@ final class DayTimelineWidget {
             askForAccessIfNeeded()
         } else {
             panel?.setFrame(stripFrame())
+            panel?.setEditEdges(Self.innerEdge(options.edge))
         }
         if changed {
             reload()
         }
+    }
+
+    /// While widgets are being edited, the strip's inner edge takes a grip
+    /// that sets its width; the strip itself stays on its display's edge.
+    func setMoving(_ moving: Bool) {
+        panel?.setMoving(moving)
+    }
+
+    /// The edge facing the middle of the display, the one that widens the strip.
+    static func innerEdge(_ edge: TimelineEdge) -> DeskEdges {
+        edge == .left ? .right : .left
     }
 
     func close() {
@@ -169,15 +183,28 @@ final class DayTimelineWidget {
     private func stripFrame() -> CGRect {
         let display = DeskPlacement.timelineDisplay(options?.display, in: DeskDisplays.current())
         let area = display?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-        return DeskPlacement.edgeFrame(board.edge, width: TimelineGeometry.width, in: area)
+        return DeskPlacement.edgeFrame(board.edge, width: options?.width ?? TimelineGeometry.defaultWidth, in: area)
     }
 
     private func makePanel() {
         let host = DeskHostingView(rootView: DayTimelineView(board: board, look: look, allowAccess: { [weak self] in self?.allowAccess() }))
         host.contextMenu = { [weak self] in self?.contextMenu() }
         host.onPointer = { [weak self] point in self?.pointerMoved(point) }
-        let panel = DeskPanel(frame: stripFrame(), isMovable: false, content: host)
+        let widths = TimelineGeometry.widths
+        let panel = DeskPanel(
+            frame: stripFrame(),
+            isMovable: false,
+            content: host,
+            editEdges: Self.innerEdge(board.edge),
+            showsOutline: false,
+            minSize: CGSize(width: widths.lowerBound, height: 0),
+            maxSize: CGSize(width: widths.upperBound, height: 100_000)
+        )
         panel.onVisibilityChange = { [weak self] _ in self?.visibilityChanged() }
+        // Saved where Settings' Width slider saves it; MenubarDesk then puts the strip back on its edge.
+        panel.onResized = { frame in
+            UserDefaults.standard.set(Double(frame.width.rounded()), forKey: MenubarDesk.timelineWidthKey)
+        }
         self.panel = panel
         visibilityChanged()
     }

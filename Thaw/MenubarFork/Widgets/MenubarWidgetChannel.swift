@@ -71,6 +71,8 @@ nonisolated struct MenubarVisualizerOptions: Codable, Equatable {
     var moving: Bool?
     /// Places chosen in Settings; the helper moves the widgets once per serial.
     var places: MenubarVisualizerPlaces?
+    /// Each desktop widget's opacity ("bars", "ring" or "wave"), when it isn't 1.
+    var desktopOpacity: [String: Double]?
 }
 
 /// Desktop widget places chosen in Settings. Must match the helper's copy (VisualizerItem.swift).

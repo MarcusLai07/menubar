@@ -17,6 +17,10 @@ struct DayTimelineView: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        strip.opacity(look.opacity)
+    }
+
+    private var strip: some View {
         GeometryReader { proxy in
             let geometry = TimelineGeometry(edge: board.edge, size: proxy.size)
             let allDay = board.events.filter(\.isAllDay)
@@ -187,7 +191,7 @@ private struct TimelineCanvas: View {
         context.stroke(needle, with: .color(accent), lineWidth: 2)
         var trail = Path()
         trail.move(to: point(TimelineGeometry.bandWidth, y))
-        trail.addLine(to: point(TimelineGeometry.width - 12, y))
+        trail.addLine(to: point(geometry.size.width - 12, y))
         context.stroke(trail, with: .color(accent.opacity(0.3)), lineWidth: 1)
         let dot = point(TimelineGeometry.bandWidth, y)
         context.fill(Path(ellipseIn: CGRect(x: dot.x - 3, y: dot.y - 3, width: 6, height: 6)), with: .color(accent))

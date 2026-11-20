@@ -64,6 +64,31 @@ struct VisualizerDeskTests {
         #expect(DeskWidgetKind.place(saved: nil, screens: screens) == nil)
     }
 
+    @Test("A widget keeps a size from half its own to twice it, and is drawn at that size")
+    func sizes() {
+        let bars = DeskWidgetKind.bars
+        #expect(bars.fitted(CGRect(x: 10, y: 20, width: 700, height: 300)) == CGRect(x: 10, y: 20, width: 700, height: 300))
+        #expect(bars.fitted(CGRect(x: 10, y: 20, width: 100, height: 5000)) == CGRect(x: 10, y: 20, width: 260, height: 440))
+        let ring = DeskWidgetKind.ring.makeWidget(size: CGSize(width: 480, height: 480))
+        #expect(ring.size == CGSize(width: 480, height: 480))
+        #expect(ring.root.frame.size == CGSize(width: 480, height: 480))
+        #expect(DeskWidgetKind.wave.makeWidget().size == DeskWidgetKind.wave.size, "Without a size, its own")
+    }
+
+    @Test("Edges and corners grab a resize, the middle doesn't, and the far edges stay put")
+    func resizing() {
+        let bounds = CGRect(x: 0, y: 0, width: 300, height: 200)
+        #expect(DeskWidgetResize.edges(at: CGPoint(x: 296, y: 4), in: bounds) == [.right, .bottom])
+        #expect(DeskWidgetResize.edges(at: CGPoint(x: 150, y: 196), in: bounds) == .top)
+        #expect(DeskWidgetResize.edges(at: CGPoint(x: 150, y: 100), in: bounds).isEmpty)
+        let frame = CGRect(x: 100, y: 100, width: 520, height: 220)
+        let bars = DeskWidgetKind.bars
+        #expect(DeskWidgetResize.resized(frame, edges: [.left, .top], by: CGSize(width: -40, height: 20), min: bars.minSize, max: bars.maxSize)
+            == CGRect(x: 60, y: 100, width: 560, height: 240))
+        #expect(DeskWidgetResize.resized(frame, edges: .bottom, by: CGSize(width: 0, height: 500), min: bars.minSize, max: bars.maxSize)
+            == CGRect(x: 100, y: 210, width: 520, height: 110), "Stops at half its height, anchored at the top")
+    }
+
     @Test("Named gradients differ, and unknown names fall back to violet")
     func palettes() {
         let violet = DeskPalette(named: "violet", accent: .systemBlue)

@@ -33,7 +33,7 @@ final class ServiceStatusBoard {
 @MainActor
 final class ServiceStatusWidget {
     static let interval: Duration = .seconds(300)
-    static let width: CGFloat = 320
+    static let defaultWidth: CGFloat = 320
 
     private let board = ServiceStatusBoard()
     private let look: DeskLook
@@ -62,12 +62,17 @@ final class ServiceStatusWidget {
         CGFloat(70 + max(rows, 1) * 24)
     }
 
+    /// The card's size: what it was resized to, or as tall as its rows.
+    static func size(rows: Int) -> CGSize {
+        DeskDisplays.cardSize(.serviceStatus, fallback: CGSize(width: defaultWidth, height: height(rows: rows)))
+    }
+
     /// Shows the card with services, keeping each one's history.
     func show(_ services: [StatusService], isMoving: Bool) {
         let old = Dictionary(uniqueKeysWithValues: board.rows.map { ($0.id, $0) })
         let changed = services.map(\.id) != board.rows.map(\.id)
         board.rows = services.map { old[$0.id] ?? ServiceStatusBoard.Row(service: $0) }
-        let size = CGSize(width: Self.width, height: Self.height(rows: services.count))
+        let size = Self.size(rows: services.count)
         if let panel {
             // A taller or shorter card keeps its top-left corner at its place.
             place(force: panel.frame.size != size)
@@ -93,7 +98,7 @@ final class ServiceStatusWidget {
         let stored = UserDefaults.standard.string(forKey: DeskCardKind.serviceStatus.placeKey)
         guard force || stored != placedFrom else { return }
         placedFrom = stored
-        let size = CGSize(width: Self.width, height: Self.height(rows: board.rows.count))
+        let size = Self.size(rows: board.rows.count)
         panel.setFrame(DeskDisplays.cardFrame(.serviceStatus, size: size))
     }
 
@@ -107,10 +112,24 @@ final class ServiceStatusWidget {
     private func makePanel(size: CGSize) {
         placedFrom = UserDefaults.standard.string(forKey: DeskCardKind.serviceStatus.placeKey)
         let host = DeskHostingView(rootView: ServiceStatusView(board: board, look: look))
+        // Fill the panel instead of pinning it to the content's height, so a drag
+        // on the top or bottom edge resizes the card and its content reflows.
+        host.sizingOptions = []
         host.contextMenu = { [weak self] in self?.contextMenu() }
-        let panel = DeskPanel(frame: DeskDisplays.cardFrame(.serviceStatus, size: size), isMovable: true, content: host)
+        let panel = DeskPanel(
+            frame: DeskDisplays.cardFrame(.serviceStatus, size: size),
+            isMovable: true,
+            content: host,
+            editEdges: .all,
+            minSize: DeskCardKind.serviceStatus.minSize,
+            maxSize: DeskCardKind.serviceStatus.maxSize
+        )
         panel.onVisibilityChange = { [weak self] _ in self?.restart() }
         panel.onMoved = { [weak self] frame in
+            self?.placedFrom = DeskDisplays.saveCard(.serviceStatus, frame: frame)
+        }
+        panel.onResized = { [weak self] frame in
+            DeskDisplays.saveCardSize(.serviceStatus, frame.size)
             self?.placedFrom = DeskDisplays.saveCard(.serviceStatus, frame: frame)
         }
         self.panel = panel
@@ -204,12 +223,17 @@ struct ServiceStatusView: View {
     }
 
     var body: some View {
-        DeskCard(title: String(localized: "Service Status"), symbol: "server.rack", badge: summary, badgeColor: DeskColors.color(worst)) {
-            VStack(spacing: 6) {
-                ForEach(board.rows) { row in
-                    ServiceStatusRow(row: row)
+        DeskCard(title: String(localized: "Service Status"), symbol: "server.rack", badge: summary, badgeColor: DeskColors.color(worst), look: look) {
+            // A card resized shorter than its services scrolls through them.
+            ScrollView(.vertical) {
+                VStack(spacing: 6) {
+                    ForEach(board.rows) { row in
+                        ServiceStatusRow(row: row)
+                    }
                 }
             }
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 }

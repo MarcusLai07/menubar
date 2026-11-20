@@ -31,19 +31,35 @@ struct DeskMapItem: Identifiable {
         case let .visualizer(widget): "visualizer.\(widget.rawValue)"
         }
     }
+
+    /// The widget, for Settings' selection.
+    var widget: DeskWidgetID {
+        switch kind {
+        case .card(.serviceStatus): .serviceStatus
+        case .card(.connection): .connection
+        case .card(.encore): .encore
+        case .timeline: .timeline
+        case .visualizer(.bars): .bars
+        case .visualizer(.ring): .ring
+        case .visualizer(.wave): .wave
+        }
+    }
 }
 
 /// Settings' map of the desktop widgets: every connected display, arranged
 /// as in System Settings › Displays, with its wallpaper, menu bar and Dock,
-/// and each widget that's on. Dragging a widget moves it on the desktop.
+/// and each widget that's on. Clicking a widget picks it to set up below;
+/// dragging it moves it on the desktop.
 struct DeskMapView: View {
     var desk: MenubarDesk
     var visualizer: MenubarVisualizer
+    @Binding var selection: DeskWidgetID
 
     // Read from the app's settings, which the main app and drags on the
     // desktop also change, so the map follows them.
     @AppStorage(DeskCardKind.serviceStatus.placeKey) private var statusPlace: String?
     @AppStorage(DeskCardKind.connection.placeKey) private var connectionPlace: String?
+    @AppStorage(DeskCardKind.encore.placeKey) private var encorePlace: String?
     @AppStorage(MenubarDesk.servicesKey) private var services: String?
     @AppStorage(MenubarDesk.timelineDisplayKey) private var timelineDisplay: String?
     @AppStorage(MenubarDesk.timelineEdgeKey) private var timelineEdge: String?
@@ -56,7 +72,7 @@ struct DeskMapView: View {
     /// Ticks each second, so places the Visualizer's helper saves show up.
     @State private var tick = 0
 
-    static let height: CGFloat = 280
+    static let height: CGFloat = 320
     private static let space = "deskMap"
 
     var body: some View {
@@ -97,15 +113,19 @@ struct DeskMapView: View {
         var items: [DeskMapItem] = []
         if desk.showsTimeline, let display = DeskPlacement.timelineDisplay(timelineDisplay, in: displays) {
             let edge = timelineEdge.flatMap(TimelineEdge.init(rawValue:)) ?? .left
-            let frame = DeskPlacement.edgeFrame(edge, width: TimelineGeometry.width, in: display.visibleFrame)
+            let frame = DeskPlacement.edgeFrame(edge, width: desk.timelineWidth, in: display.visibleFrame)
             items.append(DeskMapItem(kind: .timeline, title: String(localized: "Timeline"), symbol: "calendar.day.timeline.left", color: .orange, frame: frame))
         }
         for widget in MenubarVisualizerDeskWidget.allCases where visualizer.desktopWidgets.contains(widget) {
             let frame = DeskVisualizerPlaces.frame(widget, displays: displays)
             items.append(DeskMapItem(kind: .visualizer(widget), title: widget.title, symbol: "waveform", color: .purple, frame: frame))
         }
+        if desk.showsEncore {
+            let frame = DeskPlacement.cardFrame(.encore, place: encorePlace, legacy: legacy(.encore), size: EncoreWidget.size, displays: displays)
+            items.append(DeskMapItem(kind: .card(.encore), title: String(localized: "YouTube Music"), symbol: "music.note", color: .pink, frame: frame))
+        }
         if desk.showsServiceStatus {
-            let size = CGSize(width: ServiceStatusWidget.width, height: ServiceStatusWidget.height(rows: ServiceStatusModel.services(from: services).count))
+            let size = ServiceStatusWidget.size(rows: ServiceStatusModel.services(from: services).count)
             let frame = DeskPlacement.cardFrame(.serviceStatus, place: statusPlace, legacy: legacy(.serviceStatus), size: size, displays: displays)
             items.append(DeskMapItem(kind: .card(.serviceStatus), title: String(localized: "Service Status"), symbol: "server.rack", color: .blue, frame: frame))
         }
@@ -123,13 +143,14 @@ struct DeskMapView: View {
     private func itemView(_ item: DeskMapItem, layout: DeskMapLayout) -> some View {
         let rect = layout.mapRect(item.frame)
         let isDragged = dragging == item.id
-        return DeskMapWidget(item: item, size: rect.size, isDragged: isDragged)
+        return DeskMapWidget(item: item, size: rect.size, isDragged: isDragged, isSelected: selection == item.widget)
             .offset(x: rect.minX + (isDragged ? translation.width : 0), y: rect.minY + (isDragged ? translation.height : 0))
             .zIndex(isDragged ? 1 : 0)
             .gesture(
                 DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.space))
                     .onChanged { value in
                         dragging = item.id
+                        selection = item.widget
                         translation = value.translation
                     }
                     .onEnded { value in
@@ -138,7 +159,8 @@ struct DeskMapView: View {
                         translation = .zero
                     }
             )
-            .help(item.kind == .timeline ? String(localized: "Drag to another display or edge") : String(localized: "Drag to move"))
+            .onTapGesture { selection = item.widget }
+            .help(item.kind == .timeline ? String(localized: "Click to set up, or drag to another display or edge") : String(localized: "Click to set up, or drag to move"))
     }
 
     /// Saves where item was dropped, with its top-left corner at topLeft on the map.
@@ -159,7 +181,7 @@ struct DeskMapView: View {
             switch kind {
             case .serviceStatus: statusPlace = place.stored
             case .connection: connectionPlace = place.stored
-            case .encore: UserDefaults.standard.set(place.stored, forKey: DeskCardKind.encore.placeKey)
+            case .encore: encorePlace = place.stored
             }
         case let .visualizer(widget):
             guard let display = DeskPlacement.display(for: moved, in: displays) else { return }
@@ -215,13 +237,14 @@ private struct DeskMapWidget: View {
     var item: DeskMapItem
     var size: CGSize
     var isDragged: Bool
+    var isSelected: Bool
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .fill(item.color.opacity(isDragged ? 0.95 : 0.8))
             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .strokeBorder(.white.opacity(isDragged ? 1 : 0.7), lineWidth: isDragged ? 1.5 : 1)
+                .strokeBorder(.white.opacity(isDragged || isSelected ? 1 : 0.7), lineWidth: isDragged || isSelected ? 2 : 1)
             // The name when it fits whole, else just the symbol.
             ViewThatFits(in: .horizontal) {
                 Label(item.title, systemImage: item.symbol)
@@ -234,6 +257,15 @@ private struct DeskMapWidget: View {
             .padding(.horizontal, 3)
         }
         .frame(width: max(size.width, 8), height: max(size.height, 8))
+        // The one being set up below wears an accent ring outside its edge.
+        .padding(isSelected ? 2 : 0)
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(Color.accentColor, lineWidth: 2)
+            }
+        }
+        .padding(isSelected ? -2 : 0)
         .shadow(color: .black.opacity(isDragged ? 0.5 : 0.25), radius: isDragged ? 4 : 1.5)
         .contentShape(Rectangle())
     }

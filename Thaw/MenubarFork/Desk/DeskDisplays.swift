@@ -29,6 +29,15 @@ enum DeskDisplays {
         )
     }
 
+    /// A card's size: what it was resized to, or fallback.
+    static func cardSize(_ kind: DeskCardKind, fallback: CGSize) -> CGSize {
+        kind.size(saved: UserDefaults.standard.string(forKey: kind.sizeKey), fallback: fallback)
+    }
+
+    static func saveCardSize(_ kind: DeskCardKind, _ size: CGSize) {
+        UserDefaults.standard.set(DeskPlacement.stored(size), forKey: kind.sizeKey)
+    }
+
     /// Saves a card's frame as a place on the display showing most of it,
     /// and returns what was saved.
     @discardableResult

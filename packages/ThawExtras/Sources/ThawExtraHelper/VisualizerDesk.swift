@@ -22,6 +22,22 @@ enum DeskWidgetKind: String, CaseIterable {
         }
     }
 
+    /// It can be resized from half its first size to twice it.
+    var minSize: CGSize {
+        CGSize(width: size.width / 2, height: size.height / 2)
+    }
+
+    var maxSize: CGSize {
+        CGSize(width: size.width * 2, height: size.height * 2)
+    }
+
+    /// frame with its size kept between minSize and maxSize.
+    func fitted(_ frame: CGRect) -> CGRect {
+        let width = min(max(frame.width, minSize.width), maxSize.width)
+        let height = min(max(frame.height, minSize.height), maxSize.height)
+        return CGRect(x: frame.minX, y: frame.minY, width: width, height: height)
+    }
+
     /// Where it first appears: bars bottom right, ring right of centre, wave bottom left.
     func defaultFrame(in area: CGRect) -> CGRect {
         let origin = switch self {
@@ -40,9 +56,11 @@ enum DeskWidgetKind: String, CaseIterable {
         return frame
     }
 
+    /// The widget drawn at size, or at its first size.
     @MainActor
-    func makeWidget() -> DeskWidget {
-        switch self {
+    func makeWidget(size: CGSize? = nil) -> DeskWidget {
+        let size = size ?? self.size
+        return switch self {
         case .bars: DeskBars(size: size)
         case .ring: DeskRing(size: size)
         case .wave: DeskWave(size: size)
@@ -85,6 +103,7 @@ final class VisualizerDesk {
                 window.setPalette(palette)
             }
             window.setMoving(isMoving)
+            window.setOpacity(options?.desktopOpacity?[window.kind.rawValue] ?? 1)
             if let frame = moved[window.kind] {
                 window.move(to: frame)
             }
@@ -121,13 +140,17 @@ final class DeskWindow: NSObject, NSWindowDelegate {
 
     let kind: DeskWidgetKind
     private let panel: NSPanel
-    private let widget: DeskWidget
+    /// Built for one size, so it's built again when the window is resized.
+    private var widget: DeskWidget
+    private var palette: DeskPalette
     private weak var engine: VisualizerEngine?
     private var link: CADisplayLink?
     private var isVisible = true
     private var idle = false
     private var drewQuietFrame = false
     private var occlusionObserver: (any NSObjectProtocol)?
+    /// Over the widget while widgets are being edited.
+    private var shield: DeskWidgetShield?
 
     private var frameKey: String {
         "deskFrame.\(kind.rawValue)"
@@ -136,12 +159,15 @@ final class DeskWindow: NSObject, NSWindowDelegate {
     init(kind: DeskWidgetKind, palette: DeskPalette, engine: VisualizerEngine) {
         self.kind = kind
         self.engine = engine
-        widget = kind.makeWidget()
-        widget.setPalette(palette)
+        self.palette = palette
         let screens = NSScreen.screens.map(\.frame)
         let area = NSScreen.screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let frame = DeskWidgetKind.place(saved: UserDefaults.standard.string(forKey: "deskFrame.\(kind.rawValue)"), screens: screens)
-            ?? kind.defaultFrame(in: area)
+        let frame = kind.fitted(
+            DeskWidgetKind.place(saved: UserDefaults.standard.string(forKey: "deskFrame.\(kind.rawValue)"), screens: screens)
+                ?? kind.defaultFrame(in: area)
+        )
+        widget = kind.makeWidget(size: frame.size)
+        widget.setPalette(palette)
         panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         super.init()
 
@@ -185,13 +211,47 @@ final class DeskWindow: NSObject, NSWindowDelegate {
         panel.close()
     }
 
-    /// Puts the widget where Settings placed it; windowDidMove saves it.
+    /// Puts the widget where Settings placed it, at the size it has there;
+    /// windowDidMove saves it.
     func move(to frame: CGRect) {
-        panel.setFrame(CGRect(origin: frame.origin, size: kind.size), display: true)
+        panel.setFrame(kind.fitted(frame), display: true)
+        redrawIfResized()
+    }
+
+    /// How see-through the widget is, from its look in the app's Desktop Widgets.
+    func setOpacity(_ opacity: Double) {
+        let alpha = CGFloat(min(max(opacity, 0.3), 1))
+        if panel.alphaValue != alpha {
+            panel.alphaValue = alpha
+        }
     }
 
     func setPalette(_ palette: DeskPalette) {
+        self.palette = palette
         widget.setPalette(palette) // outside a frame's transaction, so the colours ease over
+    }
+
+    /// Builds the widget again at the window's size once that has changed,
+    /// with a new host view and display link for it.
+    private func redrawIfResized() {
+        let size = panel.frame.size
+        guard size != widget.size else { return }
+        link?.invalidate()
+        let widget = kind.makeWidget(size: size)
+        widget.setPalette(palette)
+        self.widget = widget
+        let host = DeskHostView(widget: widget)
+        panel.contentView = host
+        if let shield {
+            shield.frame = host.bounds
+            host.addSubview(shield)
+        }
+        let link = host.displayLink(target: self, selector: #selector(tick(_:)))
+        link.add(to: .main, forMode: .common)
+        link.isPaused = !isVisible
+        self.link = link
+        drewQuietFrame = false
+        applyRate()
     }
 
     /// Just above the wallpaper, under the desktop icons.
@@ -201,9 +261,10 @@ final class DeskWindow: NSObject, NSWindowDelegate {
     /// desktop, so a widget under it can't be grabbed.
     static let movingLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
 
-    /// While moving, the widget rises above the icons, takes the mouse and
-    /// drags from anywhere in its box; otherwise it sits under the icons and
-    /// clicks go through to the desktop.
+    /// While widgets are being edited, the widget rises above the icons,
+    /// takes the mouse, drags from its middle and resizes from its edges and
+    /// corners; otherwise it sits under the icons and clicks go through to
+    /// the desktop.
     ///
     /// The box gets a 1% fill while moving: invisible, but macOS passes clicks
     /// through fully clear pixels, which would leave only the drawn parts grabbable.
@@ -212,6 +273,18 @@ final class DeskWindow: NSObject, NSWindowDelegate {
         panel.ignoresMouseEvents = !moving
         panel.level = moving ? Self.movingLevel : Self.restingLevel
         panel.backgroundColor = moving ? NSColor(white: 0, alpha: 0.01) : .clear
+        if moving, let host = panel.contentView {
+            let shield = DeskWidgetShield(frame: host.bounds)
+            shield.autoresizingMask = [.width, .height]
+            shield.minSize = kind.minSize
+            shield.maxSize = kind.maxSize
+            shield.onResized = { [weak self] _ in self?.resizeEnded() }
+            host.addSubview(shield)
+            self.shield = shield
+        } else {
+            shield?.removeFromSuperview()
+            shield = nil
+        }
     }
 
     private func applyRate() {
@@ -248,6 +321,13 @@ final class DeskWindow: NSObject, NSWindowDelegate {
     }
 
     func windowDidMove(_: Notification) {
+        UserDefaults.standard.set(NSStringFromRect(panel.frame), forKey: frameKey)
+    }
+
+    /// The widget keeps its old drawing while an edge is dragged, and is
+    /// drawn again at the new size once it's let go.
+    private func resizeEnded() {
+        redrawIfResized()
         UserDefaults.standard.set(NSStringFromRect(panel.frame), forKey: frameKey)
     }
 }

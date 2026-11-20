@@ -139,7 +139,10 @@ final class MenubarVisualizer {
             desktop: desktopWidgets,
             desktopColours: desktopColours,
             isMoving: isMovingDesktopWidgets,
-            places: Self.places
+            places: Self.places,
+            desktopOpacity: Dictionary(uniqueKeysWithValues: MenubarVisualizerDeskWidget.allCases.compactMap { widget in
+                DeskWidgetID(rawValue: widget.rawValue).map { (widget, DeskWidgetLook(stored: UserDefaults.standard.string(forKey: $0.lookKey)).opacity) }
+            })
         )
     }
 
@@ -176,6 +179,9 @@ final class MenubarVisualizer {
             observe(\.menubarVisualizerMoving),
             observe(\.menubarVisualizerPlaces),
             observe(\.menubarThemeWidgetColors),
+            observe(\.menubarDeskLookBars),
+            observe(\.menubarDeskLookRing),
+            observe(\.menubarDeskLookWave),
         ]
         applyState()
     }
@@ -257,5 +263,17 @@ extension UserDefaults {
 
     @objc dynamic var menubarThemeWidgetColors: Data? {
         data(forKey: MenubarThemes.widgetColorsKey)
+    }
+
+    @objc dynamic var menubarDeskLookBars: String? {
+        string(forKey: DeskWidgetID.bars.lookKey)
+    }
+
+    @objc dynamic var menubarDeskLookRing: String? {
+        string(forKey: DeskWidgetID.ring.lookKey)
+    }
+
+    @objc dynamic var menubarDeskLookWave: String? {
+        string(forKey: DeskWidgetID.wave.lookKey)
     }
 }
