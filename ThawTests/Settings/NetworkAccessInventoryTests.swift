@@ -48,6 +48,13 @@ struct NetworkAccessInventoryTests {
         // Privacy pane while they're on (MenubarPrivacyNetworkNote).
         "Thaw/MenubarFork/Desk/ServiceStatusWidget.swift",
         "Thaw/MenubarFork/Desk/ConnectionProbes.swift",
+        // Menubar fork: Encore, the YouTube Music desktop widget, listed on the Privacy pane
+        // while it's on: YouTube Music's web API, the hidden player page, Google's sign-in
+        // window, and the cover art cache (ImageStore in EncoreTheme.swift).
+        "Thaw/MenubarFork/Encore/API/InnerTubeClient.swift",
+        "Thaw/MenubarFork/Encore/Web/PlayerPage.swift",
+        "Thaw/MenubarFork/Encore/Web/LoginWindow.swift",
+        "Thaw/MenubarFork/Encore/UI/EncoreTheme.swift",
     ]
 
     /// Passive route observation, documented separately from outbound requests.

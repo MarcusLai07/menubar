@@ -165,9 +165,10 @@ struct MenubarPrivacyNetworkNote: View {
     @AppStorage(MenubarUpdates.automaticKey) private var checksAutomatically = true
     @AppStorage(MenubarDesk.serviceStatusKey) private var showsServiceStatus = false
     @AppStorage(MenubarDesk.connectionKey) private var showsConnection = false
+    @AppStorage(MenubarDesk.encoreKey) private var showsEncore = false
 
     private var widgetsGoOnline: Bool {
-        showsServiceStatus || showsConnection
+        showsServiceStatus || showsConnection || showsEncore
     }
 
     var body: some View {
@@ -196,6 +197,14 @@ struct MenubarPrivacyNetworkNote: View {
             }
             .annotation {
                 Text("Every 30 seconds while you can see it: a ping to your router, a question about apple.com to your DNS server, and a visit to captive.apple.com, the page macOS itself loads to spot Wi-Fi sign-in pages.")
+            }
+        }
+        if showsEncore {
+            LabeledContent("YouTube Music") {
+                Text("On the desktop").foregroundStyle(ThawInk.supporting)
+            }
+            .annotation {
+                Text("A hidden music.youtube.com page plays the audio and loads what the website loads. Home, search, your library and lyrics come from YouTube Music's web API, and cover art from YouTube's image servers. When you're signed in, these carry your YouTube sign-in. Sign in with Google opens Google's own sign-in page.")
             }
         }
         if widgetsGoOnline {

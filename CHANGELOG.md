@@ -20,6 +20,10 @@ the items under New and Fixed.
 
 ## [Unreleased]
 
+### Changed
+
+- **Privacy lists the YouTube Music player's network use.** While the player is on the desktop, Privacy says what it contacts: the music.youtube.com page that plays the audio, YouTube Music's web API, YouTube's image servers for cover art, and Google's sign-in page when you sign in. Before, Privacy left it out.
+
 ### Fixed
 
 - **Encore stays signed in when you sign in from your browser.** Your browser keeps renewing its Google sign-in, and the copy Encore took went stale. The next time the player loaded, it showed the signed-out YouTube Music while its menu still offered Sign Out. Encore now copies the sign-in again from the same browser profile when YouTube stops accepting it. If that doesn't work, the player says your sign-in has expired instead of acting signed in.
