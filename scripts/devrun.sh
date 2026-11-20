@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Builds Thaw and installs it as /Applications/Thaw Debug.app
-# (com.stonerl.Thaw.debug), next to any released Thaw.
+# Builds the Menubar fork and installs it over /Applications/Menubar.app
+# (com.marcuslai.Menubar) — the same identity its releases use, so your
+# sign-in, settings and permission grants carry over.
 #
 # macOS 27 attributes a status item to its app only when the app runs from
-# /Applications. Run from DerivedData, Thaw's own icon vanishes on hide.
+# /Applications. Run from DerivedData, the app's own icon vanishes on hide.
 #
 # Full output is saved in a temporary directory outside the checkout.
 # Diagnostic logging uses the saved preference, or the build's default.
@@ -24,9 +25,10 @@ cd "$SCRIPT_DIR/.."
 PROJECT="Thaw.xcodeproj"
 SCHEME="Thaw"
 CONFIG="Release"
-APP_NAME="Thaw Debug"
+XCCONFIG="Extras/Menubar.xcconfig"
+APP_NAME="Menubar"
 DEST="/Applications/$APP_NAME.app"
-BUNDLE_ID="com.stonerl.Thaw.debug"
+BUNDLE_ID="com.marcuslai.Menubar"
 PROCESS_PATTERN="^${DEST//./\\.}/Contents/MacOS/$APP_NAME( |$)"
 AD_HOC=0
 SKIP_PACKAGES=0
@@ -64,16 +66,16 @@ exec 3>&2
 printf '%s · %s\nLog: %s\n\n' "$APP_NAME" "$CONFIG" "$LOG"
 export MENU_BAR_MODEL_PATH="$PWD/packages/MenuBarModel"
 
-# The suffixes rename the app, its XPC service and the controls extension.
+# Extras/Menubar.xcconfig layers on the fork's product name and identity, the
+# same way Extras/release.sh builds it, so no name or bundle-id overrides go here.
 BUILD_ARGS=(
     -project "$PROJECT"
     -scheme "$SCHEME"
     -configuration "$CONFIG"
     -destination 'platform=macOS'
+    -xcconfig "$XCCONFIG"
     -onlyUsePackageVersionsFromResolvedFile
     -skipPackageUpdates
-    THAW_BUNDLE_ID_SUFFIX=.debug
-    "THAW_PRODUCT_NAME_SUFFIX= Debug"
 )
 # Library validation can reject an embedded framework that has no Team ID.
 AD_HOC_ARGS=(DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER= RUNTIME_EXCEPTION_DISABLE_LIBRARY_VALIDATION=YES)
@@ -142,7 +144,7 @@ build_app() {
     status=${PIPESTATUS[0]}
     if [[ "$status" -ne 0 ]]; then
         [[ "$AD_HOC" -eq 0 ]] && grep -Eq "$SIGNING_FAILURE" "$BUILD_ATTEMPT" || return "$status"
-        local notice="This Mac can't sign for the Thaw team, so it's building with a local signature. macOS may ask for permissions again after each rebuild, and some features may not work."
+        local notice="This Mac can't sign for the Menubar team, so it's building with a local signature. macOS may ask for permissions again after each rebuild, and some features may not work."
         printf '%s\n' "$notice" >&3
         printf '%s\n' "$notice" >> "$LOG"
         BUILD_ARGS+=("${AD_HOC_ARGS[@]}")
