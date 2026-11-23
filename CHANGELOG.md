@@ -18,6 +18,12 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [Unreleased]
+
+### Fixed
+
+- **The blank Visualizer stays out of the Menubar Bar.** After 0.11.1 it could come back among your hidden items, because Menubar kept its old picture while the Aurora was running. With the Visualizer's bars off, nothing of it shows in the Menubar Bar, Layout or search.
+
 ## [0.11.1] - 2026-11-23
 
 ### Fixed

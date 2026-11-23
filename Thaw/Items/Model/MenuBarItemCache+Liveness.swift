@@ -31,7 +31,8 @@ extension MenuBarItemCache {
                 guard let bundleIdentifier = item.tag.namespace.bundleIdentifier else {
                     return false
                 }
-                return bundleIdentifiers.contains(bundleIdentifier)
+                // Menubar fork: a widget helper can run with its item gone (Thaw/MenubarFork/Widgets).
+                return bundleIdentifiers.contains(bundleIdentifier) && !MenubarWidgetItems.runsWithoutItem(bundleIdentifier)
             }
         }
         return cache
