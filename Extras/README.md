@@ -50,10 +50,11 @@ Extras/release.sh 0.2.0
 4. Zips the app.
 5. Tags `v0.2.0` and pushes the branch and the tag to `origin`.
 6. Creates the GitHub release with the zip.
+7. Tidies `build.noindex`: only this release's zip, notes and build log stay in `Releases/`, and Xcode's compilation cache is cleared once it's over 4 GB. The next build after that takes a few minutes longer.
 
 The notes list the commits since the last release. To write your own instead, pass `--notes notes.md`.
 
-`--dry-run` builds and zips, into `build.noindex/Releases/`, without committing, tagging or uploading anything.
+`--dry-run` builds and zips, into `build.noindex/Releases/`, without committing, tagging or uploading anything. It tidies the folder the same way.
 
 **Versions:**
 - **Menubar's own version:** `0.2.0`, in `Version.xcconfig`, and `MenubarVersion` in the app's Info.plist. It's what the updater compares.
