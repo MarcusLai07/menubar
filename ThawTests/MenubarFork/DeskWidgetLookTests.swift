@@ -41,4 +41,11 @@ struct DeskWidgetLookTests {
         #expect(DeskWidgetID.allCases.filter(\.hasAccent) == [.serviceStatus, .connection, .timeline])
         #expect(DeskWidgetID.allCases.compactMap(\.visualizer) == [.bars, .ring, .wave])
     }
+
+    @Test("The Aurora fills a display rather than sitting on the desktop, so it has no size or look")
+    func aurora() {
+        #expect(DeskWidgetID.allCases.filter { !$0.isOnDesktop } == [.aurora])
+        #expect(DeskWidgetID.aurora.visualizer == nil, "Not one of the desktop widgets the helper places")
+        #expect(!DeskWidgetID.aurora.hasBlur && !DeskWidgetID.aurora.hasAccent)
+    }
 }

@@ -134,4 +134,45 @@ struct MenubarVisualizerModelTests {
         let keys = try #require(object["visualizer"] as? [String: Any]).keys
         #expect(Set(keys) == ["style", "bars", "colour", "desktop", "desktopColours", "moving"])
     }
+
+    @Test("The Aurora's settings ride along under the keys the helper reads, and run the helper on their own")
+    func aurora() throws {
+        var away = settings(inMenuBar: false)
+        away.awayMinutes = 10
+        #expect(away.isActive)
+        #expect(MenubarVisualizerModel.snapshot(away, themeColors: nil).visualizer?.awayMinutes == 10)
+        #expect(MenubarVisualizerModel.snapshot(away, themeColors: nil).isHidden == true, "Nothing in the menu bar")
+
+        var locked = settings(inMenuBar: false)
+        locked.onLockScreen = true
+        #expect(locked.isActive)
+        let options = try #require(MenubarVisualizerModel.snapshot(locked, themeColors: nil).visualizer)
+        #expect(options.lockScreen == true)
+        #expect(options.awayMinutes == nil)
+
+        let off = try #require(MenubarVisualizerModel.snapshot(settings(), themeColors: nil).visualizer)
+        #expect(off.awayMinutes == nil && off.lockScreen == nil && off.auroraDisplay == nil, "Off sends nothing, so the snapshot is as it was")
+
+        locked.auroraDisplay = "W270"
+        #expect(MenubarVisualizerModel.snapshot(locked, themeColors: nil).visualizer?.auroraDisplay == "W270")
+
+        let sent = MenubarVisualizerOptions(awayMinutes: 5, lockScreen: true, auroraDisplay: "W270")
+        let data = try JSONEncoder().encode(MenubarWidgetSnapshot(visualizer: sent))
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(Set(try #require(object["visualizer"] as? [String: Any]).keys) == ["awayMinutes", "lockScreen", "auroraDisplay"])
+    }
+
+    @Test("A desktop accent sends the theme's colours when only the Aurora uses it")
+    func auroraAccent() {
+        var locked = settings(inMenuBar: false, desktopColours: .accent)
+        locked.onLockScreen = true
+        #expect(MenubarVisualizerModel.snapshot(locked, themeColors: themeColors).colors == themeColors)
+    }
+
+    @Test("A stored wait that isn't one of the choices reads as five minutes")
+    func awayMinutes() {
+        #expect(MenubarVisualizerModel.awayMinutes(stored: 15) == 15)
+        #expect(MenubarVisualizerModel.awayMinutes(stored: 0) == 5, "Never set")
+        #expect(MenubarVisualizerModel.awayMinutes(stored: 7) == 5)
+    }
 }

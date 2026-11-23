@@ -15,6 +15,8 @@ struct DeskMapItem: Identifiable {
         case card(DeskCardKind)
         case timeline
         case visualizer(MenubarVisualizerDeskWidget)
+        /// Not a widget on the desktop: a marker for the display the Aurora fills.
+        case aurora
     }
 
     var kind: Kind
@@ -29,6 +31,7 @@ struct DeskMapItem: Identifiable {
         case let .card(card): "card.\(card.rawValue)"
         case .timeline: "timeline"
         case let .visualizer(widget): "visualizer.\(widget.rawValue)"
+        case .aurora: "aurora"
         }
     }
 
@@ -42,6 +45,7 @@ struct DeskMapItem: Identifiable {
         case .visualizer(.bars): .bars
         case .visualizer(.ring): .ring
         case .visualizer(.wave): .wave
+        case .aurora: .aurora
         }
     }
 }
@@ -111,6 +115,13 @@ struct DeskMapView: View {
     private var items: [DeskMapItem] {
         _ = tick
         var items: [DeskMapItem] = []
+        // First, so the widgets on the same display are drawn over it.
+        if visualizer.isAwayScreenOn || visualizer.isOnLockScreen,
+           let display = DeskPlacement.auroraDisplay(visualizer.auroraDisplay, in: displays)
+        {
+            let frame = DeskPlacement.auroraFrame(in: display)
+            items.append(DeskMapItem(kind: .aurora, title: String(localized: "Aurora"), symbol: "sparkles", color: .indigo, frame: frame))
+        }
         if desk.showsTimeline, let display = DeskPlacement.timelineDisplay(timelineDisplay, in: displays) {
             let edge = timelineEdge.flatMap(TimelineEdge.init(rawValue:)) ?? .left
             let frame = DeskPlacement.edgeFrame(edge, width: desk.timelineWidth, in: display.visibleFrame)
@@ -160,32 +171,48 @@ struct DeskMapView: View {
                     }
             )
             .onTapGesture { selection = item.widget }
-            .help(item.kind == .timeline ? String(localized: "Click to set up, or drag to another display or edge") : String(localized: "Click to set up, or drag to move"))
+            .help(help(for: item.kind))
+    }
+
+    private func help(for kind: DeskMapItem.Kind) -> String {
+        switch kind {
+        case .timeline: String(localized: "Click to set up, or drag to another display or edge")
+        case .aurora: String(localized: "Click to set up, or drag to the display the Aurora should fill")
+        case .card, .visualizer: String(localized: "Click to set up, or drag to move")
+        }
     }
 
     /// Saves where item was dropped, with its top-left corner at topLeft on the map.
     private func drop(_ item: DeskMapItem, at topLeft: CGPoint, size: CGSize, layout: DeskMapLayout) {
         let moved = layout.globalRect(topLeft: topLeft, size: item.frame.size)
         switch item.kind {
+        case .aurora:
+            guard let display = DeskPlacement.display(for: moved, in: displays) else { return }
+            visualizer.auroraDisplay = display.id
         case .timeline:
             let center = layout.globalPoint(CGPoint(x: topLeft.x + size.width / 2, y: topLeft.y + size.height / 2))
             guard let target = DeskPlacement.timelineDrop(at: center, displays: displays) else { return }
             desk.timelineDisplay = target.display
             desk.timelineEdge = target.edge
         case let .card(kind):
-            guard let display = DeskPlacement.display(for: moved, in: displays),
-                  let place = DeskPlacement.place(of: DeskPlacement.clamp(moved, into: display.visibleFrame), displays: [display])
-            else {
-                return
-            }
-            switch kind {
-            case .serviceStatus: statusPlace = place.stored
-            case .connection: connectionPlace = place.stored
-            case .encore: encorePlace = place.stored
-            }
+            dropCard(kind, at: moved)
         case let .visualizer(widget):
             guard let display = DeskPlacement.display(for: moved, in: displays) else { return }
             MenubarVisualizer.requestPlace(widget, frame: DeskPlacement.clamp(moved, into: display.visibleFrame))
+        }
+    }
+
+    /// Saves a card's new place, kept inside the display it was dropped on.
+    private func dropCard(_ kind: DeskCardKind, at moved: CGRect) {
+        guard let display = DeskPlacement.display(for: moved, in: displays),
+              let place = DeskPlacement.place(of: DeskPlacement.clamp(moved, into: display.visibleFrame), displays: [display])
+        else {
+            return
+        }
+        switch kind {
+        case .serviceStatus: statusPlace = place.stored
+        case .connection: connectionPlace = place.stored
+        case .encore: encorePlace = place.stored
         }
     }
 }

@@ -84,9 +84,7 @@ final class VisualizerDesk {
     func apply(_ options: MenubarVisualizerOptions?, colors: MenubarWidgetColors?) {
         let moved = Self.takePlaces(options?.places)
         let wanted = Set((options?.desktop ?? []).compactMap(DeskWidgetKind.init(rawValue:)))
-        // The accent is the theme's, for a dark desktop, or the system's.
-        let accent = colors.flatMap { $0.resolve($0.accent, isDark: true) } ?? NSColor.controlAccentColor
-        let newPalette = DeskPalette(named: options?.desktopColours, accent: accent)
+        let newPalette = DeskPalette(options: options, colors: colors)
         let paletteChanged = newPalette != palette
         palette = newPalette
         isMoving = options?.moving == true

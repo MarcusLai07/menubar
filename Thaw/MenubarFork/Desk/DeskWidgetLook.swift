@@ -16,9 +16,18 @@ nonisolated enum DeskWidgetID: String, CaseIterable, Identifiable {
     case bars
     case ring
     case wave
+    /// The Visualizer's Aurora, which fills the screen while you're away and
+    /// on the lock screen rather than sitting on the desktop.
+    case aurora
 
     var id: String {
         rawValue
+    }
+
+    /// It sits on the desktop, so it has a size and a look. The Aurora fills
+    /// a whole display instead; the map places it on one.
+    var isOnDesktop: Bool {
+        self != .aurora
     }
 
     /// Where its look is saved. Without a dot, so it can be observed across processes.

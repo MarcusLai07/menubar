@@ -67,14 +67,16 @@ struct DeskWidgetInspector: View {
         ThawSection {
             Label(id.title, systemImage: id.symbol)
         } content: {
-            if !isOn {
+            if !isOn, id.isOnDesktop {
                 Text("\(id.title) is off. Switch it on above to put it on your desktop.")
                     .foregroundStyle(ThawInk.supporting)
             }
-            if id != .timeline {
+            if id.isOnDesktop, id != .timeline {
                 sizeRow
             }
-            lookRows
+            if id.isOnDesktop {
+                lookRows
+            }
             options
         }
     }
@@ -113,7 +115,7 @@ struct DeskWidgetInspector: View {
         case .connection: ConnectionCheckWidget.size
         case .encore: EncoreWidget.size
         case .bars, .ring, .wave: id.visualizer.map { DeskVisualizerPlaces.frame($0, displays: DeskDisplays.current()).size } ?? .zero
-        case .timeline: .zero
+        case .timeline, .aurora: .zero
         }
     }
 
@@ -215,7 +217,9 @@ struct DeskWidgetInspector: View {
                 ForEach(MenubarVisualizerDeskColours.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.menu)
-            .annotation("Live bars for whatever your Mac is playing, on your wallpaper; the colours are shared by all three. They pause while covered, and rest when nothing plays. The bars in the menu bar are in Menubar Widgets.")
+            .annotation("Live bars for whatever your Mac is playing, on your wallpaper; the colours are shared by all three and the Aurora. They pause while covered, and rest when nothing plays. The bars in the menu bar are in Menubar Widgets.")
+        case .aurora:
+            MenubarAuroraSettings(visualizer: visualizer)
         }
     }
 

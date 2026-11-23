@@ -104,6 +104,20 @@ struct DeskPlacementTests {
         #expect(DeskPlacement.timelineDisplay(nil, in: [laptop, monitor])?.id == "LAPTOP")
     }
 
+    @Test("The Aurora fills the display chosen on the map, or the main one, and is marked across its top")
+    func aurora() {
+        #expect(DeskPlacement.auroraDisplay("W270", in: [laptop, monitor])?.id == "W270")
+        #expect(DeskPlacement.auroraDisplay("GONE", in: [laptop, monitor])?.id == "LAPTOP", "Its display unplugged: the main one")
+        #expect(DeskPlacement.auroraDisplay(nil, in: [laptop, monitor])?.id == "LAPTOP")
+        #expect(DeskPlacement.auroraDisplay(nil, in: []) == nil)
+        for display in [laptop, monitor] {
+            let marker = DeskPlacement.auroraFrame(in: display)
+            #expect(display.visibleFrame.contains(marker), "Under the menu bar, on \(display.id)")
+            #expect(abs(marker.midX - display.visibleFrame.midX) <= 1, "Centred")
+            #expect(marker.minY > display.visibleFrame.midY, "In the top half, clear of the widgets lower down")
+        }
+    }
+
     @Test("A timeline dropped on a display goes to its nearer edge")
     func timelineDrops() {
         let displays = [laptop, monitor]

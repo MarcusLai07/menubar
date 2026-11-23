@@ -32,6 +32,13 @@ struct DeskPalette: Equatable {
         }
     }
 
+    /// The colours the app's snapshot picks. The accent is the theme's, for a
+    /// dark desktop, or the system's.
+    init(options: MenubarVisualizerOptions?, colors: MenubarWidgetColors?) {
+        let accent = colors.flatMap { $0.resolve($0.accent, isDark: true) } ?? NSColor.controlAccentColor
+        self.init(named: options?.desktopColours, accent: accent)
+    }
+
     /// The gradient at t (0…1).
     func colour(at t: Double, alpha: CGFloat = 1) -> CGColor {
         let t = min(1, max(0, t))

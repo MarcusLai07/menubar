@@ -205,6 +205,21 @@ nonisolated enum DeskPlacement {
         displays.first { $0.id == id } ?? displays.first
     }
 
+    /// The display the Aurora fills, by the same rule: the one chosen, or
+    /// the main display when it's not connected or none is chosen.
+    static func auroraDisplay(_ id: String?, in displays: [DeskDisplay]) -> DeskDisplay? {
+        timelineDisplay(id, in: displays)
+    }
+
+    /// The Aurora's marker on the map: a band across the top of the display
+    /// it fills, under the menu bar, leaving the widgets below it in view.
+    static func auroraFrame(in display: DeskDisplay) -> CGRect {
+        let area = display.visibleFrame
+        let size = CGSize(width: (area.width * 0.36).rounded(), height: (display.frame.height * 0.11).rounded())
+        let gap = (display.frame.height * 0.03).rounded()
+        return CGRect(x: (area.midX - size.width / 2).rounded(), y: area.maxY - gap - size.height, width: size.width, height: size.height)
+    }
+
     /// Where a timeline dropped at point goes: the display under it (or the
     /// nearest), on whichever edge is closer.
     static func timelineDrop(at point: CGPoint, displays: [DeskDisplay]) -> (display: String, edge: TimelineEdge)? {

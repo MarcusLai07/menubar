@@ -29,6 +29,13 @@ struct MenubarVisualizerOptions: Codable, Equatable {
     var places: MenubarVisualizerPlaces?
     /// Each desktop widget's opacity ("bars", "ring" or "wave"), when it isn't 1.
     var desktopOpacity: [String: Double]?
+    /// Minutes without a touch before the Aurora fills the screen while
+    /// something plays; nil while that's off.
+    var awayMinutes: Int?
+    /// While true, the Aurora shows on the lock screen too.
+    var lockScreen: Bool?
+    /// The display the Aurora fills, by its UUID; nil for the main one.
+    var auroraDisplay: String?
 }
 
 /// Desktop widget places chosen in Settings. Must match the app's copy

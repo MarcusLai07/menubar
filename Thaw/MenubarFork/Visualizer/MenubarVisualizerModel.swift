@@ -132,11 +132,34 @@ nonisolated enum MenubarVisualizerModel {
         var places: MenubarVisualizerPlaces?
         /// Each desktop widget's opacity, from its look in Desktop Widgets.
         var desktopOpacity: [MenubarVisualizerDeskWidget: Double] = [:]
+        /// Minutes without a touch before the Aurora fills the screen
+        /// while something plays; nil while that's off.
+        var awayMinutes: Int?
+        /// The Aurora on the lock screen.
+        var onLockScreen = false
+        /// The display the Aurora fills; nil for the main one.
+        var auroraDisplay: String?
 
-        /// The helper is needed for the menu bar bars or any desktop widget.
-        var isActive: Bool {
-            inMenuBar || !desktop.isEmpty
+        /// Something is drawn off the menu bar, in the desktop widgets' colours.
+        var drawsDesktopColours: Bool {
+            !desktop.isEmpty || awayMinutes != nil || onLockScreen
         }
+
+        /// The helper is needed for the menu bar bars, any desktop widget, or
+        /// the Aurora.
+        var isActive: Bool {
+            inMenuBar || drawsDesktopColours
+        }
+    }
+
+    /// The choices for how long the Mac sits untouched before the Aurora
+    /// fills the screen, in minutes.
+    static let awayMinuteChoices = [1, 2, 5, 10, 15, 30]
+    static let defaultAwayMinutes = 5
+
+    /// A stored number of minutes, or the default for one that isn't a choice.
+    static func awayMinutes(stored: Int) -> Int {
+        awayMinuteChoices.contains(stored) ? stored : defaultAwayMinutes
     }
 
     enum Choice: Equatable {
@@ -151,7 +174,7 @@ nonisolated enum MenubarVisualizerModel {
 
     /// The item hides itself when only the desktop widgets are on.
     static func snapshot(_ settings: Settings, themeColors: MenubarWidgetColors?) -> MenubarWidgetSnapshot {
-        let usesAccent = settings.colour == .accent || (!settings.desktop.isEmpty && settings.desktopColours == .accent)
+        let usesAccent = settings.colour == .accent || (settings.drawsDesktopColours && settings.desktopColours == .accent)
         return MenubarWidgetSnapshot(
             toolTip: String(localized: "Visualizer"),
             menu: menu(settings),
@@ -165,7 +188,11 @@ nonisolated enum MenubarVisualizerModel {
                 desktopColours: settings.desktopColours.rawValue,
                 moving: settings.isMoving,
                 places: settings.places,
-                desktopOpacity: desktopOpacity(settings)
+                desktopOpacity: desktopOpacity(settings),
+                awayMinutes: settings.awayMinutes,
+                // Nil while off, so the snapshot stays as it was for someone who never switched it on.
+                lockScreen: settings.onLockScreen ? true : nil,
+                auroraDisplay: settings.auroraDisplay
             )
         )
     }

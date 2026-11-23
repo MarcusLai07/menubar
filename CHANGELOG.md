@@ -18,6 +18,18 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [Unreleased]
+
+### New
+
+- **An Aurora while you're away.** Switch on the new Aurora tile in Desktop Widgets, and click it to choose how long to wait. When you haven't touched your Mac for that long and something is playing, glowing ribbons of light fill a display on black, like a screen saver. One follows the bass, one the mids and one the highs, and they pulse on the beat, in the Visualizer's colours. Move the mouse, click or press a key to come back. It waits while a video keeps your display awake.
+- **Choose the Aurora's display on the map.** It starts on your main display; drag it in Desktop Widgets' map to the display it should fill.
+- **The Aurora on the lock screen, as an experiment.** Switch on "On the lock screen" in the Aurora's settings, and while your Mac is locked and music plays, the Aurora glows over the lock screen on its display, fading out before the clock. It only shows: clicks and typing still reach the password field. It uses parts of macOS that Apple doesn't document, so a macOS update may stop it working.
+
+### Changed
+
+- **The map comes first in Desktop Widgets,** above the widgets' tiles.
+
 ## [0.7.0] - 2026-11-21
 
 ### New

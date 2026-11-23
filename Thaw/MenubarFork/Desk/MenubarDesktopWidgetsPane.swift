@@ -9,10 +9,10 @@ import EventKit
 import SwiftUI
 import ThawUI
 
-/// Settings › Desktop Widgets: tiles to switch each widget on or off, a map
-/// of the displays to place them on, an Edit Widgets button to move and
-/// resize them on the desktop itself, and below, the chosen widget's size,
-/// look and own settings. The menu bar's widgets have their own page,
+/// Settings › Desktop Widgets: a map of the displays to place the widgets
+/// on, an Edit Widgets button to move and resize them on the desktop itself,
+/// tiles to switch each widget on or off, and below, the chosen widget's
+/// size, look and own settings. The menu bar's widgets have their own page,
 /// Menubar Widgets.
 struct MenubarDesktopWidgetsPane: View {
     @Bindable private var desk = MenubarFork.desk
@@ -28,16 +28,12 @@ struct MenubarDesktopWidgetsPane: View {
 
     var body: some View {
         ThawForm {
-            ThawSection("Widgets") {
-                DeskWidgetTiles(selection: $selection, isOn: isOn, setOn: setOn)
-                    .annotation("Switch a widget on or off, and click it to set it up below.")
-            }
             ThawSection("Arrange") {
                 if anyOn {
                     DeskMapView(desk: desk, visualizer: visualizer, selection: $selection)
-                        .annotation("Click a widget to set it up, or drag it to move it, onto any display. Drop the Timeline near the left or right edge of a display. The shaded parts are the menu bar and the Dock.")
+                        .annotation("Click a widget to set it up, or drag it to move it, onto any display. Drop the Timeline near the left or right edge of a display, and the Aurora on the display it should fill. The shaded parts are the menu bar and the Dock.")
                 } else {
-                    Text("Switch on a widget above, and it shows up here to place.")
+                    Text("Switch on a widget below, and it shows up here to place.")
                         .foregroundStyle(ThawInk.supporting)
                 }
                 LabeledContent("On the desktop") {
@@ -45,6 +41,10 @@ struct MenubarDesktopWidgetsPane: View {
                         .buttonStyle(.settingsGlass)
                 }
                 .annotation("Drag the widgets on the desktop itself, and resize them by the handles on their edges. Click Done, or press Esc, when you've finished: until then, clicking a widget moves it.")
+            }
+            ThawSection("Widgets") {
+                DeskWidgetTiles(selection: $selection, isOn: isOn, setOn: setOn)
+                    .annotation("Switch a widget on or off, and click it to set it up below.")
             }
             DeskWidgetInspector(id: selection, isOn: isOn(selection), desk: desk, visualizer: visualizer)
         }
@@ -62,6 +62,7 @@ struct MenubarDesktopWidgetsPane: View {
         case .timeline: desk.showsTimeline
         case .encore: desk.showsEncore
         case .bars, .ring, .wave: id.visualizer.map(visualizer.desktopWidgets.contains) ?? false
+        case .aurora: visualizer.isAwayScreenOn || visualizer.isOnLockScreen
         }
     }
 
@@ -78,6 +79,10 @@ struct MenubarDesktopWidgetsPane: View {
             } else {
                 visualizer.desktopWidgets.remove(widget)
             }
+        case .aurora:
+            // Both places at once; its own section switches each.
+            visualizer.isAwayScreenOn = on
+            visualizer.isOnLockScreen = on
         }
         if on { selection = id }
     }
@@ -91,10 +96,11 @@ extension DeskWidgetID {
         case .timeline: String(localized: "Timeline")
         case .encore: String(localized: "YouTube Music")
         case .bars, .ring, .wave: visualizer?.title ?? rawValue
+        case .aurora: String(localized: "Aurora")
         }
     }
 
-    /// The same symbol and colour as on the map.
+    /// The same symbol and colour as on the map (the Aurora isn't on it).
     var symbol: String {
         switch self {
         case .serviceStatus: "server.rack"
@@ -102,6 +108,7 @@ extension DeskWidgetID {
         case .timeline: "calendar.day.timeline.left"
         case .encore: "music.note"
         case .bars, .ring, .wave: "waveform"
+        case .aurora: "sparkles"
         }
     }
 
@@ -112,6 +119,7 @@ extension DeskWidgetID {
         case .timeline: .orange
         case .encore: .pink
         case .bars, .ring, .wave: .purple
+        case .aurora: .indigo
         }
     }
 }

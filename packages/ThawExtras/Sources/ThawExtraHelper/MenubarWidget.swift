@@ -125,6 +125,9 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     private var visualizer: VisualizerItem?
     /// The visualizer's desktop widgets, sharing the bars' audio.
     private var visualizerDesk: VisualizerDesk?
+    /// The Aurora across the screen while the Mac sits untouched, and on the
+    /// lock screen; sharing the bars' audio too.
+    private var visualizerScreens: VisualizerScreens?
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ThawExtraHelper", category: "widget")
 
     /// Starts the widget when this bundle is one. Returns false for every
@@ -158,6 +161,7 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
             let engine = VisualizerEngine()
             visualizer = VisualizerItem(statusItem: statusItem, engine: engine)
             visualizerDesk = VisualizerDesk(engine: engine)
+            visualizerScreens = VisualizerScreens(engine: engine)
         }
         exitWithParent()
         // Read first, so a widget that starts hidden never flashes in.
@@ -209,6 +213,7 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
             // The bars are layers of the button's own; no title or picture.
             visualizer.apply(snapshot?.visualizer, colors: snapshot?.colors)
             visualizerDesk?.apply(snapshot?.visualizer, colors: snapshot?.colors)
+            visualizerScreens?.apply(snapshot?.visualizer, colors: snapshot?.colors)
             attachMenu()
             return
         }
