@@ -37,6 +37,7 @@ struct MiniPlayer: View {
                     .help("Show Now Playing")
 
                     TransportButtons(size: 18)
+                    VolumeSlider(compact: true)
                 }
                 .padding(.horizontal, 14)
                 .frame(height: 64)
@@ -173,7 +174,8 @@ struct Scrubber: View {
     }
 }
 
-/// The big view: artwork, clear title and byline, controls, Up next and lyrics.
+/// The big view: artwork, clear title and byline, controls, Up next and
+/// lyrics, arranged by NowPlayingLayout for the room the window gives it.
 struct NowPlayingView: View {
     @Environment(EncoreModel.self) private var app
 
@@ -186,40 +188,52 @@ struct NowPlayingView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let wide = proxy.size.width > 760
+            let layout = NowPlayingLayout.fitting(proxy.size)
             Group {
-                if wide {
+                if layout.isBeside {
                     HStack(alignment: .top, spacing: 24) {
-                        nowPlaying(width: min(proxy.size.width * 0.45, proxy.size.height - 220))
-                            .frame(maxWidth: proxy.size.width * 0.48)
+                        song(layout)
+                            .frame(width: layout.songWidth)
                         panes
                     }
                 } else {
-                    VStack(spacing: 18) {
-                        nowPlaying(width: min(proxy.size.width - 80, proxy.size.height * 0.42))
+                    VStack(spacing: NowPlayingLayout.gap) {
+                        song(layout)
                         panes
                     }
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 8)
-            .padding(.bottom, 16)
+            .padding(NowPlayingLayout.padding)
         }
         .background(EncoreTheme.background)
     }
 
     @ViewBuilder
-    private func nowPlaying(width: CGFloat) -> some View {
+    private func song(_ layout: NowPlayingLayout) -> some View {
+        if let cover = layout.cover {
+            largeSong(cover: cover)
+        } else {
+            compactSong
+        }
+    }
+
+    private var closeButton: some View {
+        IconButton(systemImage: "chevron.down", size: 15) { withAnimation(.snappy) { app.showsNowPlaying = false } }
+            .help("Close Now Playing")
+    }
+
+    /// The big cover over a centred title, with the controls under it.
+    @ViewBuilder
+    private func largeSong(cover: CGFloat) -> some View {
         let player = app.player
         VStack(spacing: 14) {
             HStack {
-                IconButton(systemImage: "chevron.down", size: 15) { withAnimation(.snappy) { app.showsNowPlaying = false } }
-                    .help("Close Now Playing")
+                closeButton
                 Spacer()
             }
             if let track = player.track {
                 RemoteImage(url: player.artwork)
-                    .frame(width: max(width, 120), height: max(width, 120))
+                    .frame(width: cover, height: cover)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .shadow(color: .black.opacity(0.6), radius: 24, y: 10)
 
@@ -228,21 +242,12 @@ struct NowPlayingView: View {
                         Text(track.title)
                             .font(.system(size: 24, weight: .bold))
                             .multilineTextAlignment(.center)
-                            .lineLimit(3)
+                            .lineLimit(2)
                             .textSelection(.enabled)
                         if player.isAd { AdBadge() }
                     }
-                    if let links = currentByline, !links.isEmpty {
-                        LinkText(links: links, font: .system(size: 15), lineLimit: 2)
-                            .multilineTextAlignment(.center)
-                    } else {
-                        Text(track.byline)
-                            .font(.system(size: 15))
-                            .foregroundStyle(EncoreTheme.secondary)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                            .textSelection(.enabled)
-                    }
+                    byline(track, size: 15, lineLimit: 2)
+                        .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
 
@@ -252,6 +257,61 @@ struct NowPlayingView: View {
             } else {
                 MessageView(systemImage: "music.note", title: "Nothing playing", detail: "Pick a song from Home or search.")
             }
+        }
+    }
+
+    /// A small cover beside the title, then the scrubber, then the buttons
+    /// and the volume on one line, so Up next and Lyrics keep the room.
+    private var compactSong: some View {
+        let player = app.player
+        return VStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                if let track = player.track {
+                    RemoteImage(url: player.artwork)
+                        .frame(width: 64, height: 64)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(track.title)
+                                .font(.system(size: 17, weight: .bold))
+                                .lineLimit(2)
+                                .textSelection(.enabled)
+                            if player.isAd { AdBadge() }
+                        }
+                        byline(track, size: 13, lineLimit: 1)
+                    }
+                    .frame(minHeight: 64)
+                } else {
+                    Text("Nothing playing")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(EncoreTheme.secondary)
+                }
+                Spacer(minLength: 0)
+                closeButton
+            }
+            if player.track != nil {
+                Scrubber()
+                HStack(spacing: 16) {
+                    TransportButtons(size: 15, large: true)
+                    Spacer(minLength: 0)
+                    VolumeSlider()
+                        .frame(minWidth: 110, maxWidth: 200)
+                }
+            }
+        }
+    }
+
+    /// The byline, with artist and album links when Up next has them.
+    @ViewBuilder
+    private func byline(_ track: PlayerService.Track, size: CGFloat, lineLimit: Int) -> some View {
+        if let links = currentByline, !links.isEmpty {
+            LinkText(links: links, font: .system(size: size), lineLimit: lineLimit)
+        } else {
+            Text(track.byline)
+                .font(.system(size: size))
+                .foregroundStyle(EncoreTheme.secondary)
+                .lineLimit(lineLimit)
+                .textSelection(.enabled)
         }
     }
 
@@ -275,18 +335,46 @@ struct NowPlayingView: View {
     }
 }
 
+/// The volume: a slider between a quiet and a loud speaker, or, compact for
+/// the mini player's bar, a speaker that shows the level beside a short slider.
 struct VolumeSlider: View {
     @Environment(EncoreModel.self) private var app
+    var compact = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "speaker.fill").font(.system(size: 11)).foregroundStyle(EncoreTheme.secondary)
-            Slider(value: Binding(get: { app.player.volume }, set: { app.player.setVolume($0) }), in: 0 ... 1)
-                .controlSize(.small)
-                .tint(.white)
-            Image(systemName: "speaker.wave.3.fill").font(.system(size: 11)).foregroundStyle(EncoreTheme.secondary)
+        let level = Binding(get: { app.player.volume }, set: { app.player.setVolume($0) })
+        if compact {
+            HStack(spacing: 6) {
+                Image(systemName: Self.symbol(for: app.player.volume))
+                    .font(.system(size: 12))
+                    .foregroundStyle(EncoreTheme.secondary)
+                    .frame(width: 20, alignment: .leading)
+                Slider(value: level, in: 0 ... 1)
+                    .controlSize(.small)
+                    .tint(.white)
+                    .frame(width: 76)
+            }
+            .help("Volume")
+        } else {
+            HStack(spacing: 8) {
+                Image(systemName: "speaker.fill").font(.system(size: 11)).foregroundStyle(EncoreTheme.secondary)
+                Slider(value: level, in: 0 ... 1)
+                    .controlSize(.small)
+                    .tint(.white)
+                Image(systemName: "speaker.wave.3.fill").font(.system(size: 11)).foregroundStyle(EncoreTheme.secondary)
+            }
+            .frame(maxWidth: 260)
         }
-        .frame(maxWidth: 260)
+    }
+
+    /// The speaker for a volume from 0 to 1: struck through when silent, then one to three waves.
+    static func symbol(for volume: Double) -> String {
+        switch volume {
+        case ..<0.005: "speaker.slash.fill"
+        case ..<0.34: "speaker.wave.1.fill"
+        case ..<0.67: "speaker.wave.2.fill"
+        default: "speaker.wave.3.fill"
+        }
     }
 }
 

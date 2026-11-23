@@ -56,6 +56,9 @@ final class EncoreModel {
     @ObservationIgnored var isPanelKey: () -> Bool = { false }
     /// Set by the widget so a float toggle moves the real panel.
     @ObservationIgnored var onFloatsChanged: (Bool) -> Void = { _ in }
+    /// Set by the widget so dragging the ••• button moves its panel; called
+    /// as the pointer moves, then once with true when it's let go.
+    @ObservationIgnored var dragWindow: (_ ended: Bool) -> Void = { _ in }
 
     /// The default browser Encore can import a sign-in from, and its profiles
     /// that are signed in to YouTube.

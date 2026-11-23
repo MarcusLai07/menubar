@@ -155,6 +155,10 @@ final class DeskPanel: NSObject, NSWindowDelegate {
             NotificationCenter.default.removeObserver(occlusionObserver)
         }
         occlusionObserver = nil
+        if handleDrag != nil {
+            handleDrag = nil
+            NSCursor.pop()
+        }
         onVisibilityChange = nil
         onMoved = nil
         onResized = nil
@@ -170,6 +174,33 @@ final class DeskPanel: NSObject, NSWindowDelegate {
         isVisible = visible
         onVisibilityChange?(visible)
     }
+
+    /// Moves the panel with the pointer while a handle inside the widget is
+    /// dragged, such as Encore's ••• button, and saves its place once it's let
+    /// go. The pointer is read on the screen, not in the view, which moves too.
+    func dragByHandle(ended: Bool) {
+        let mouse = NSEvent.mouseLocation
+        guard let drag = handleDrag else {
+            guard !ended else { return }
+            handleDrag = (mouse, panel.frame.origin)
+            NSCursor.closedHand.push()
+            return
+        }
+        panel.setFrameOrigin(Self.dragged(drag.origin, from: drag.mouse, to: mouse))
+        if ended {
+            handleDrag = nil
+            NSCursor.pop()
+            onMoved?(panel.frame)
+        }
+    }
+
+    /// Where a window that was at origin goes when the pointer moves from start to mouse.
+    nonisolated static func dragged(_ origin: CGPoint, from start: CGPoint, to mouse: CGPoint) -> CGPoint {
+        CGPoint(x: origin.x + mouse.x - start.x, y: origin.y + mouse.y - start.y)
+    }
+
+    /// The pointer and the window's origin when a handle drag began.
+    private var handleDrag: (mouse: CGPoint, origin: CGPoint)?
 
     func windowDidMove(_: Notification) {
         guard shield != nil, !isPlacing else { return }

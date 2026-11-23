@@ -18,6 +18,18 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [Unreleased]
+
+### New
+
+- **Move Encore by its ••• button.** Drag the ••• button at the top right of the YouTube Music player to move it anywhere, without editing the desktop widgets first. A click still opens its menu.
+- **Volume in Encore's mini player.** The bar along the bottom of the player now has a volume slider beside the play buttons, with a speaker that shows the level.
+
+### Changed
+
+- **Encore's Now Playing fits small windows.** Up next and Lyrics always keep room for a few rows. As the window gets shorter the cover shrinks, and in a short window the song becomes a row with a small cover, with the play buttons and the volume on one line. In a wide window the song sits beside Up next and Lyrics.
+- **Encore zooms by its shorter side.** A short, wide player no longer zooms in and runs out of room; it zooms only as far as its height allows.
+
 ## [0.9.0] - 2026-11-23
 
 ### New

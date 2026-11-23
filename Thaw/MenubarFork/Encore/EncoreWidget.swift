@@ -87,6 +87,7 @@ final class EncoreWidget {
         model.start()
         model.isPanelKey = { [weak self] in self?.panel?.isKey ?? false }
         model.onFloatsChanged = { [weak self] floats in self?.panel?.setFloating(floats) }
+        model.dragWindow = { [weak self] ended in self?.panel?.dragByHandle(ended: ended) }
         return model
     }
 
