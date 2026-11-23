@@ -89,8 +89,8 @@ final class MenuBarSpacerManager {
     @ObservationIgnored private var pendingWidthUndo: (id: UUID, undoManager: ObjectIdentifier, at: Date)?
 
     private var statusItems: [UUID: NSStatusItem] = [:]
-    /// The spacer state each live status item was last configured with.
-    private var applied: [UUID: MenuBarSpacer] = [:]
+    /// The spacer state and spacing padding each live status item was last configured with.
+    private var applied: [UUID: (spacer: MenuBarSpacer, padding: CGFloat)] = [:]
 
     func performSetup(with _: AppState) {
         loadInitialState()
@@ -246,6 +246,25 @@ final class MenuBarSpacerManager {
         }
     }
 
+    /// Redraws the image only when the spacer changed, and resizes it when the spacer or the padding did.
+    private func refresh(_ item: NSStatusItem, for spacer: MenuBarSpacer, padding: CGFloat) {
+        let last = applied[spacer.id]
+        guard last?.spacer != spacer || last?.padding != padding else {
+            return
+        }
+        let drawn = Self.drawn(spacer)
+        if last?.spacer != spacer {
+            item.button?.image = drawn.image
+        }
+        item.length = OwnStatusItemSpacing.padded(length: drawn.width, by: padding)
+        applied[spacer.id] = (spacer, padding)
+    }
+
+    /// Menubar fork: a labelled spacer's width and image come from its label (Thaw/MenubarFork/Spacers).
+    private static func drawn(_ spacer: MenuBarSpacer) -> (width: CGFloat, image: NSImage) {
+        MenuBarSpacerLabelDrawing.drawn(spacer) ?? (spacer.width, spacerImage(width: spacer.width, color: spacer.color))
+    }
+
     private func reconcileStatusItems() {
         // Drop items whose spacer is gone, and clean up the autosave litter
         // so removed spacers can't influence future layout.
@@ -261,14 +280,11 @@ final class MenuBarSpacerManager {
             diagLog.info("Removed spacer \(id)")
         }
 
+        // Thaw isn't relaunched when the menu bar spacing changes, so an item can carry an old padding.
+        let padding = OwnStatusItemSpacing.padding
         for spacer in spacers {
             if let item = statusItems[spacer.id] {
-                if applied[spacer.id] != spacer {
-                    let drawn = MenuBarSpacerLabelDrawing.drawn(spacer) ?? (spacer.width, Self.spacerImage(width: spacer.width, color: spacer.color))
-                    item.length = drawn.width
-                    item.button?.image = drawn.image
-                    applied[spacer.id] = spacer
-                }
+                refresh(item, for: spacer, padding: padding)
                 continue
             }
 
@@ -293,8 +309,8 @@ final class MenuBarSpacerManager {
             UserDefaults.standard.set(true, forKey: "NSStatusItem Visible \(name)")
             UserDefaults.standard.set(true, forKey: "NSStatusItem VisibleCC \(name)")
 
-            let drawn = MenuBarSpacerLabelDrawing.drawn(spacer) ?? (spacer.width, Self.spacerImage(width: spacer.width, color: spacer.color))
-            let item = NSStatusBar.system.statusItem(withLength: drawn.width)
+            let drawn = Self.drawn(spacer)
+            let item = NSStatusBar.system.statusItem(withLength: OwnStatusItemSpacing.padded(length: drawn.width, by: padding))
             item.autosaveName = name
             item.button?.image = drawn.image
             item.button?.imageScaling = .scaleNone
@@ -304,7 +320,7 @@ final class MenuBarSpacerManager {
             statusItems[spacer.id] = item
             // Retry delayed button-window creation; its title prevents generic "Item-0" cache identities.
             assertWindowTitle(for: spacer.id, attempt: 0)
-            applied[spacer.id] = spacer
+            applied[spacer.id] = (spacer, padding)
             diagLog.info("Created spacer \(spacer.id), width=\(Int(spacer.width))pt")
         }
     }

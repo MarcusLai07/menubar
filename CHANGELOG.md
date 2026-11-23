@@ -18,6 +18,42 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [Unreleased]
+
+Menubar now runs on Thaw 3.0.0-alpha.15, which brings Thaw's fixes since beta 7 and its first round of making the app lighter.
+
+### Changed
+
+- **Menubar uses less memory and power.** Most Settings pages now open in a process of their own that goes away when you close Settings. Menubar also stops asking apps without a menu bar item on every scan, and pauses idle work while your displays sleep.
+- **Pictures of hidden items are taken only when you press Capture Hidden Items,** with either hiding method.
+- **The permissions window is smaller,** with every permission in one list.
+- **Simple Mode can take pictures of your hidden items.** Capture Hidden Items shows under the sections preview while any of them has no picture.
+- **Troubleshooting no longer offers Reduced mode.** If you're using it, it keeps working.
+
+### Fixed
+
+#### Layout and items
+
+- **No more empty gap in the menu bar where the section dividers sit while their sections are closed.** It could appear after a Space switch and stay until Menubar restarted.
+- **An app's icons no longer show in a folder and in the menu bar at once.**
+- **A reorder in Layout keeps applying until the menu bar shows it.**
+- **Menubar saves menu bar changes and moves items that don't fit,** even when it missed some apps while looking.
+- **An app that restarts while a profile applies keeps its place.**
+- **An item whose title keeps changing is no longer taken for a new one** on a display to the left of your main display.
+
+#### Menubar Bar and item pictures
+
+- **A hidden item's picture updates when its icon gets shorter.**
+- **A new picture no longer shows the item highlighted** when its menu was open at the time.
+- **Revealed items hide again when the pointer rests where the Menubar Bar was.**
+- **A hidden item opened from the Menubar Bar on another display opens its menu there.**
+
+#### Other
+
+- **Clicking the clock in a full-screen app on a MacBook with a notch opens Notification Center again.**
+- **Settings keeps a setting you change right before closing it.**
+- **The log no longer fills with failed lookups.**
+
 ## [0.10.0] - 2026-11-23
 
 ### New
@@ -85,10 +121,59 @@ the items under New and Fixed.
 
 - **Encore, a YouTube Music player on the desktop.** It shows the same home, search, library and playlists as music.youtube.com, with a large now-playing view and lyrics, and keeps playing while it's covered by your windows. Turn it on in Settings › Desktop Widgets, and sign in from the player's own menu.
 
+## [3.0.0-alpha.15] - 2026-11-22
+
+**macOS 27 only · Build 127**
+
+Greetings from Vice City! This alpha rolls up every fix since beta 7, plus the first round of making Thaw lighter. Thaw 3 is feature frozen now, so it's fixes from here on. Small ones land in the alphas first, and anything that gets in your way heads to the next beta too.
+
+> [!NOTE]
+> Making Thaw lighter meant changes across the app, so an issue fixed before might come back. If you see one, please [let us know](https://github.com/thaw-app/Thaw/issues/new/choose), so we can plan around it.
+
+> [!TIP]
+> If you'd like to help, [#1529](https://github.com/thaw-app/Thaw/issues/1529) lists work that's ready to pick up. Some of it needs no Swift at all.
+
+### Changed
+
+- **Thaw uses less memory and power.**
+- **The welcome is shorter,** and a first launch starts in Simple Mode.
+- **The permissions window is smaller,** with every permission in one list.
+- **Simple Mode can take pictures of your hidden items.** Capture Hidden Items shows under the sections preview while any of them has no picture.
+- **Setup and Troubleshooting no longer offer Reduced mode.** If you're using it, it keeps working.
+- **Thaw takes pictures of hidden items only when you press Capture Hidden Items,** with either hiding method. Reported by @alexbuildsthings in [#1534](https://github.com/thaw-app/Thaw/issues/1534).
+
 ### Fixed
 
-- Asking `thawctl` for help with `--help` or `-h` now exits successfully and prints to standard output.
-- **A hidden item you open from the Thaw Bar gets a new picture once its menu closes,** so an icon that changed while hidden, such as one showing an update, no longer keeps its old look. macOS shows the screen recording indicator for a moment. By @Omoeba in [#1620](https://github.com/thaw-app/Thaw/pull/1620).
+#### Layout and items
+
+- **The menu bar no longer has an empty gap where Thaw's section dividers sit while their sections are closed.** macOS gave each hidden divider the full spacing between items, so a gap could appear after a Space switch and stay until Thaw restarted. Reported by @void-AGT in [#1596](https://github.com/thaw-app/Thaw/issues/1596).
+- **An app that restarts while a profile applies keeps its place.**
+- **Thaw no longer mistakes an item with a changing title for a new one** on a display to the left of your main display.
+- **A reorder in Layout keeps applying until the menu bar shows it.**
+- **Thaw saves menu bar changes and moves items that don't fit,** even when it missed some apps while looking.
+- **An app's icons no longer show in a folder and in the menu bar at once.** Reported by @AuthorProxy in [#1617](https://github.com/thaw-app/Thaw/issues/1617).
+- **The log no longer fills with failed lookups from Thaw.** Reported by @wangzi0218 in [#1662](https://github.com/thaw-app/Thaw/issues/1662).
+
+#### Thaw Bar and item pictures
+
+- **A hidden item you open from the Thaw Bar gets a new picture once its menu closes.** By @Omoeba in [#1620](https://github.com/thaw-app/Thaw/pull/1620).
+- **Thaw updates a hidden item's picture when its icon gets shorter,** such as Docker Desktop's new whale. By @Omoeba in [#1666](https://github.com/thaw-app/Thaw/pull/1666).
+- **A new picture no longer shows the item highlighted** when its menu was open at the time.
+- **Revealed items hide again when the pointer rests where the Thaw Bar was.**
+- **A hidden item opened from the Thaw Bar on another display opens its menu there.** Reported by @RyuSeongbin in [#1356](https://github.com/thaw-app/Thaw/issues/1356).
+
+#### Other
+
+- **Clicking the clock in a full-screen app on a MacBook with a notch opens Notification Center again.** By @dmisgano99 in [#1673](https://github.com/thaw-app/Thaw/pull/1673).
+- **`thawctl --help` and `thawctl -h` exit successfully** and print to standard output. By @Belligerently in [#1634](https://github.com/thaw-app/Thaw/pull/1634).
+- **`thawctl reveal-item` needs exactly one of `--bundle` or `--item-id`.**
+- **`thawctl set` turns down a setting with no name.** By @Belligerently in [#1656](https://github.com/thaw-app/Thaw/pull/1656).
+- **Thaw keeps a setting you change right before closing Settings.**
+- **The widget icon lights another dot as soon as a reading crosses it.**
+
+### Thanks
+
+- @elior-esh added isolated previews for the Tools pages ([#1603](https://github.com/thaw-app/Thaw/pull/1603)) and moved the move refusal checks out of `MenuBarItemManager+Moving` ([#1654](https://github.com/thaw-app/Thaw/pull/1654)). In ThawUI they added Xcode previews for the shared controls, the onboarding and settings pieces, pickers, sections, forms, sliders and the sidebar ([ThawUI#11](https://github.com/thaw-app/ThawUI/pull/11), [ThawUI#12](https://github.com/thaw-app/ThawUI/pull/12), [ThawUI#13](https://github.com/thaw-app/ThawUI/pull/13)).
 
 ## [3.0.0-beta.7] - 2026-11-17
 

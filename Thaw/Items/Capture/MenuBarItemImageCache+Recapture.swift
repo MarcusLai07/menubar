@@ -207,7 +207,7 @@ extension MenuBarItemImageCache {
             }
 
             if sectionResult.captured.isEmpty {
-                if section == .visible {
+                if sectionResult.suggestsStaleInventory(in: section) {
                     requestInventoryRefresh(reason: "visible pass captured nothing")
                 }
                 // Expected for off-screen sections (e.g. hidden): live refresh
@@ -338,27 +338,12 @@ extension MenuBarItemImageCache {
         //
         // Assigned back only when the filter dropped something: a
         // same-contents reassignment still invalidates every observer.
-        let survivingImages = capturesByTag.filter { key, _ in
-            if key.isSystemItem {
-                return allValidTags.contains(key)
-                    || recentlyFailedTags.contains(key)
-                    || assignedSnapshotTags.contains(key)
-            }
-            return containsTagMatchingIgnoringWindowID(allValidTags, target: key) ||
-                containsTagMatchingIgnoringWindowID(recentlyFailedTags, target: key) ||
-                containsTagMatchingIgnoringWindowID(assignedSnapshotTags, target: key)
-        }
+        // validateAndCleanupInvalidEntries(preserving:) applies the same rule, so it isn't run again here.
+        let validity = CapturedTagValidity(keeping: allValidTags.union(recentlyFailedTags).union(assignedSnapshotTags))
+        let survivingImages = capturesByTag.filter { key, _ in validity.keeps(key) }
         if survivingImages.count != capturesByTag.count {
             replaceCaptures(with: survivingImages)
         }
-
-        // Additional cleanup must preserve the same transiently valid sets
-        // as the filter above. Otherwise an assigned snapshot can survive
-        // that filter and then be evicted immediately here while its live
-        // item is between concealment and cache re-addition.
-        _ = validateAndCleanupInvalidEntries(
-            preserving: recentlyFailedTags.union(assignedSnapshotTags)
-        )
 
         // Mark all newly captured images as most recently used
         for tag in newImages.keys {
@@ -576,8 +561,6 @@ extension MenuBarItemImageCache {
             }
         }
 
-        await appState.menuBarManager.revealCover.prepare()
-        defer { appState.menuBarManager.revealCover.dropUnusedPictures() }
         let batchSize = Self.revealBatchSize(
             hasNotch: NSScreen.screen(for: displayID)?.hasNotch ?? false
         )
@@ -594,9 +577,6 @@ extension MenuBarItemImageCache {
                 },
                 renderSettle: { await RevealCaptureSession.settleRevealedPixels($0, displayID: displayID, reader: LiveMenuBarCaptureReader()) },
                 reader: LiveMenuBarCaptureReader(),
-                // Captures never see Thaw's own windows, so the cover hides the reveal from the user only.
-                cover: { appState.menuBarManager.revealCover.show(lifetime: Constants.MenuBarTuning.revealCaptureCoverLifetime) },
-                uncover: { appState.menuBarManager.revealCover.hide() },
                 mayReveal: { ConcealedPrewarmGate.mayReveal(for: appState) }
             )
         )
@@ -714,18 +694,7 @@ extension MenuBarItemImageCache {
         return true
     }
 
-    /// Briefly reveals concealed macOS 27 sections so their live glyphs can be
-    /// captured before the assertion hides them again.
-    @MainActor
-    func prewarmConcealedImages(
-        sections: [MenuBarSection.Name],
-        onlyMissingImages: Bool = true,
-        tally: RequestedCaptureTally? = nil
-    ) async {
-        await concealedPrewarm().capture(sections: sections, onlyMissingImages: onlyMissingImages, tally: tally)
-    }
-
-    /// The prewarm over this cache and the live bar.
+    /// The prewarm over this cache and the live bar. Only Capture Hidden Items runs it.
     func concealedPrewarm() -> RevealCapturePrewarm {
         RevealCapturePrewarm(
             slot: prewarmSlot,
@@ -736,7 +705,6 @@ extension MenuBarItemImageCache {
                 self.appState?.itemManager.itemDisplayID ?? Bridging.activeMenuBarDisplayID
             },
             isNativeOverflowActive: { self.appState?.menuBarManager.sectionController.isNativeOverflowActive(on: $0) == true },
-            allowsCaptureReveal: { self.appState?.menuBarManager.nativeAppHidingExperiment.allowsCaptureReveal == true },
             cachedImage: { self.image(for: $0) },
             wouldAttemptCapture: { self.wouldAttemptCapture(of: $0) },
             forgetFailures: { self.clearCaptureFailures(tags: $0) },
@@ -953,11 +921,6 @@ extension MenuBarItemImageCache {
         currentUpdateTask?.cancel()
         currentUpdateTask = Task { [weak self] in
             guard let self else { return }
-            await self.prewarmConcealedImages(
-                sections: [.hidden, .alwaysHidden],
-                onlyMissingImages: true
-            )
-            guard !Task.isCancelled else { return }
             await self.recaptureNow(sections: MenuBarSection.Name.allCases)
             self.saveToDisk()
         }
