@@ -27,6 +27,18 @@ struct MenubarWidgetSnapshotTests {
         #expect(snapshot.menu?.last?.isSeparator == true)
     }
 
+    @Test("Only the visualizer gives up its item, and only while the app hides it")
+    func visualizerItemFollowsBars() throws {
+        let hidden = try JSONDecoder().decode(MenubarWidgetSnapshot.self, from: Data(#"{"hidden":true}"#.utf8))
+        let shown = try JSONDecoder().decode(MenubarWidgetSnapshot.self, from: Data(#"{"hidden":false}"#.utf8))
+
+        #expect(!MenubarWidgetHost.keepsItem(widget: "visualizer", snapshot: hidden))
+        #expect(MenubarWidgetHost.keepsItem(widget: "visualizer", snapshot: shown))
+        #expect(MenubarWidgetHost.keepsItem(widget: "visualizer", snapshot: nil))
+        // The lights hide while nothing is in use, and keep their place in the menu bar.
+        #expect(MenubarWidgetHost.keepsItem(widget: "lights", snapshot: hidden))
+    }
+
     @Test("Only Menubar's named widget bundles are widgets")
     func widgetIDs() {
         #expect(MenubarWidgetChannel.widgetID(bundleIdentifier: "com.example.App.extra.workspaces") == "workspaces")

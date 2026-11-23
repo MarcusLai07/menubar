@@ -110,7 +110,8 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
 
     private let widget: String
     private let parentBundleIdentifier: String
-    private let statusItem: NSStatusItem
+    /// The widget's item. The visualizer has one only while its bars are on (see keepsItem).
+    private var statusItem: NSStatusItem?
     private var snapshot: MenubarWidgetSnapshot?
     private let bundleIdentifier: String
     private var parent: NSRunningApplication?
@@ -121,8 +122,10 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     /// The appearance the tiles were last drawn for, so they're redrawn only
     /// when the menu bar really turns light or dark.
     private var drawnDark: Bool?
-    /// Draws the visualizer widget's live bars itself; nil for every other widget.
+    /// Draws the visualizer widget's live bars itself, while they're in the menu bar; nil for every other widget.
     private var visualizer: VisualizerItem?
+    /// The visualizer's sound, shared by its bars, desktop widgets and Aurora; nil for every other widget.
+    private var visualizerEngine: VisualizerEngine?
     /// The visualizer's desktop widgets, sharing the bars' audio.
     private var visualizerDesk: VisualizerDesk?
     /// The Aurora across the screen while the Mac sits untouched, and on the
@@ -146,22 +149,15 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
         self.widget = widget
         self.parentBundleIdentifier = parentBundleIdentifier
         self.bundleIdentifier = bundleIdentifier
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
-        // Named before the first visibility change, so the agent never
-        // records an unnamed placeholder for it.
-        let name = MenubarWidgetChannel.autosaveName(widget: widget)
-        statusItem.autosaveName = name
-        statusItem.behavior = []
-        statusItem.button?.setAccessibilityIdentifier(name)
-        statusItem.button?.target = self
-        statusItem.button?.action = #selector(clicked(_:))
-        statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        if widget == "visualizer" {
+        if widget == Self.visualizerWidget {
+            // Its item comes with the first snapshot that has the bars on.
             let engine = VisualizerEngine()
-            visualizer = VisualizerItem(statusItem: statusItem, engine: engine)
+            visualizerEngine = engine
             visualizerDesk = VisualizerDesk(engine: engine)
             visualizerScreens = VisualizerScreens(engine: engine)
+        } else {
+            addStatusItem()
         }
         exitWithParent()
         // Read first, so a widget that starts hidden never flashes in.
@@ -189,6 +185,7 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     /// Hidden while the app's hide list names this bundle, as for the
     /// stand-ins, or while the widget itself has nothing to show.
     @objc private func applyVisibility() {
+        guard let statusItem else { return }
         let isHidden = ExtraVisibilityChannel.hiddenBundles(parent: parentBundleIdentifier).contains(bundleIdentifier)
             || snapshot?.isHidden == true
         visualizer?.setShown(!isHidden)
@@ -196,9 +193,49 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
         statusItem.isVisible = !isHidden
     }
 
+    nonisolated static let visualizerWidget = "visualizer"
+
+    /// Whether the widget has an item in the menu bar. The visualizer's helper keeps
+    /// running for its desktop widgets and the Aurora with the bars off, and a hidden
+    /// item would still be listed in Thaw's bar and Layout, so it has none then.
+    nonisolated static func keepsItem(widget: String, snapshot: MenubarWidgetSnapshot?) -> Bool {
+        widget != visualizerWidget || snapshot?.isHidden != true
+    }
+
+    /// Puts the item in the menu bar, or takes it off, as the snapshot asks.
+    private func matchItemToSnapshot() {
+        let keeps = Self.keepsItem(widget: widget, snapshot: snapshot)
+        if keeps, statusItem == nil {
+            addStatusItem()
+        } else if !keeps, let statusItem {
+            visualizer?.stop()
+            visualizer = nil
+            NSStatusBar.system.removeStatusItem(statusItem)
+            self.statusItem = nil
+        }
+    }
+
+    private func addStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // Named before the first visibility change, so the agent never
+        // records an unnamed placeholder for it.
+        let name = MenubarWidgetChannel.autosaveName(widget: widget)
+        item.autosaveName = name
+        item.behavior = []
+        item.button?.setAccessibilityIdentifier(name)
+        item.button?.target = self
+        item.button?.action = #selector(clicked(_:))
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        statusItem = item
+        if let visualizerEngine {
+            visualizer = VisualizerItem(statusItem: item, engine: visualizerEngine)
+        }
+    }
+
     @objc private func reload() {
         let previous = snapshot
         snapshot = MenubarWidgetChannel.read(parent: parentBundleIdentifier, widget: widget)
+        matchItemToSnapshot()
         applyVisibility()
         // A new menu alone (a window title changed) leaves the tiles as drawn.
         if let snapshot, let previous, segmentLayout != nil,
@@ -206,14 +243,15 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
         {
             return
         }
-        guard let button = statusItem.button else { return }
+        // The desktop widgets and the Aurora follow the snapshot with or without the bars.
+        visualizerDesk?.apply(snapshot?.visualizer, colors: snapshot?.colors)
+        visualizerScreens?.apply(snapshot?.visualizer, colors: snapshot?.colors)
+        guard let button = statusItem?.button else { return }
         button.toolTip = snapshot?.toolTip ?? snapshot?.title
         button.setAccessibilityLabel(snapshot?.toolTip ?? snapshot?.title ?? "Menubar")
         if let visualizer {
             // The bars are layers of the button's own; no title or picture.
             visualizer.apply(snapshot?.visualizer, colors: snapshot?.colors)
-            visualizerDesk?.apply(snapshot?.visualizer, colors: snapshot?.colors)
-            visualizerScreens?.apply(snapshot?.visualizer, colors: snapshot?.colors)
             attachMenu()
             return
         }
@@ -222,7 +260,7 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
             segmentLayout = MenubarWidgetSegmentRenderer.layout(segments)
             button.title = ""
             button.imagePosition = .imageOnly
-            statusItem.menu = nil
+            statusItem?.menu = nil
             drawSegments()
             observeAppearance(of: button)
             return
@@ -236,6 +274,7 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
 
     /// A click opens the snapshot's menu when it has one; otherwise clicks go back to the app.
     private func attachMenu() {
+        guard let statusItem else { return }
         if let entries = snapshot?.menu, !entries.isEmpty {
             if statusItem.menu == nil {
                 let menu = NSMenu()
@@ -301,7 +340,7 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
 
     /// Opens the menu under the item, as a click on a menu item would.
     private func openMenu() {
-        guard !(snapshot?.menu ?? []).isEmpty else { return }
+        guard let statusItem, !(snapshot?.menu ?? []).isEmpty else { return }
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -311,7 +350,7 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     func menuDidClose(_: NSMenu) {
         // Tiles take left clicks again once the menu they opened is gone.
         if segmentLayout != nil {
-            statusItem.menu = nil
+            statusItem?.menu = nil
         }
     }
 
@@ -332,12 +371,12 @@ final class MenubarWidgetHost: NSObject, NSMenuDelegate {
     }
 
     private var isDark: Bool {
-        statusItem.button?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        statusItem?.button?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 
     /// Draws the tiles from the snapshot already read.
     private func drawSegments() {
-        guard let segments = snapshot?.segments, let layout = segmentLayout, let button = statusItem.button else { return }
+        guard let segments = snapshot?.segments, let layout = segmentLayout, let button = statusItem?.button else { return }
         drawnDark = isDark
         button.image = MenubarWidgetSegmentRenderer.image(segments, layout: layout, colors: snapshot?.colors)
     }

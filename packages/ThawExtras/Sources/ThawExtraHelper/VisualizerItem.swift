@@ -166,6 +166,15 @@ final class VisualizerItem: NSObject {
         engine.setVisible(shown, for: self)
     }
 
+    /// Stops for good, before the item leaves the menu bar. The display link
+    /// holds this drawer until it's invalidated.
+    func stop() {
+        link?.invalidate()
+        link = nil
+        appearanceObservation = nil
+        engine.setVisible(false, for: self)
+    }
+
     // MARK: Drawing
 
     private func rebuildBars() {

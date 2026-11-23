@@ -18,6 +18,12 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [Unreleased]
+
+### Fixed
+
+- **The Visualizer no longer sits in the Menubar Bar while it's off.** With the Visualizer's "In the menu bar" switched off in Menubar Widgets, the Aurora and the desktop widgets still left a blank Visualizer item among your hidden items. Now it's in the menu bar only while its bars are.
+
 ## [0.11.0] - 2026-11-23
 
 Menubar now runs on Thaw 3.0.0-alpha.15, which brings Thaw's fixes since beta 7 and its first round of making the app lighter.
