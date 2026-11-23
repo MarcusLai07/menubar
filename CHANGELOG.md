@@ -18,6 +18,12 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [Unreleased]
+
+### New
+
+- **Menubar's icon shows what's on.** The icon by the clock is now a pentagon of five wedges. The top-right one glows violet while any part of the Visualizer is on, the Aurora included, and the next one red while the YouTube Music player is on. The other three wait for later. Its centre opens while your hidden items are shown, and closes as they're tucked away.
+
 ## [0.11.2] - 2026-11-23
 
 ### Fixed

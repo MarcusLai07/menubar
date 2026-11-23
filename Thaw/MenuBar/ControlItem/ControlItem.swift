@@ -938,6 +938,13 @@ extension ControlItem {
 
     /// The icon image for the current hiding state.
     private func iconImage(appState: AppState) -> NSImage? {
+        // Menubar fork: the status pentagon stands in for the icon, and shows its frames itself (Thaw/MenubarFork/StatusIcon).
+        if let pentagon = MenubarStatusIcon.shared.image(revealed: state == .showSection, showFrame: { [weak self] frame in
+            guard let self, configuration.showThawIcon else { return }
+            statusItem.button?.image = OwnStatusItemSpacing.padded(frame)
+        }) {
+            return pentagon
+        }
         let icon = configuration.thawIcon
         let image = switch state {
         case .showSection: icon.visible.nsImage(for: appState)

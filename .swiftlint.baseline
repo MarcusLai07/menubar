@@ -1462,7 +1462,7 @@
     "file": "Thaw/MenuBar/ControlItem/ControlItem.swift",
     "line": 1539
    },
-   "reason": "File should contain 1000 lines or less: currently contains 1539",
+   "reason": "File should contain 1000 lines or less: currently contains 1546",
    "ruleDescription": "Files should not span too many lines.",
    "ruleIdentifier": "file_length",
    "ruleName": "File Length",
