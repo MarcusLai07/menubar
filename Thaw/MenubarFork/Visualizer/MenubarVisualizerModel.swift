@@ -137,12 +137,14 @@ nonisolated enum MenubarVisualizerModel {
         var awayMinutes: Int?
         /// The Aurora on the lock screen.
         var onLockScreen = false
-        /// The display the Aurora fills; nil for the main one.
-        var auroraDisplay: String?
+        /// The Aurora behind the windows.
+        var auroraOnDesktop = false
+        /// The displays the Aurora fills; empty for the main one.
+        var auroraDisplays: [String] = []
 
         /// Something is drawn off the menu bar, in the desktop widgets' colours.
         var drawsDesktopColours: Bool {
-            !desktop.isEmpty || awayMinutes != nil || onLockScreen
+            !desktop.isEmpty || awayMinutes != nil || onLockScreen || auroraOnDesktop
         }
 
         /// The helper is needed for the menu bar bars, any desktop widget, or
@@ -192,7 +194,8 @@ nonisolated enum MenubarVisualizerModel {
                 awayMinutes: settings.awayMinutes,
                 // Nil while off, so the snapshot stays as it was for someone who never switched it on.
                 lockScreen: settings.onLockScreen ? true : nil,
-                auroraDisplay: settings.auroraDisplay
+                auroraDesktop: settings.auroraOnDesktop ? true : nil,
+                auroraDisplays: settings.auroraDisplays.isEmpty ? nil : settings.auroraDisplays
             )
         )
     }
@@ -247,5 +250,49 @@ nonisolated enum MenubarVisualizerModel {
         case ("off", nil): return .turnOff
         default: return nil
         }
+    }
+}
+
+/// The displays the Aurora fills, as stored: display UUIDs separated by
+/// commas. An empty list stands for the main display.
+nonisolated enum MenubarAuroraDisplays {
+    /// The saved list, or the one display Menubar 0.8.0 saved under its
+    /// older key.
+    static func read(list: String?, legacy: String?) -> [String] {
+        if let list {
+            return list.split(separator: ",").map(String.init)
+        }
+        return legacy.map { [$0] } ?? []
+    }
+
+    static func string(_ ids: [String]) -> String {
+        ids.joined(separator: ",")
+    }
+
+    /// Adds or removes a display. The last one stays: the Aurora always
+    /// fills at least one.
+    static func setting(_ id: String, on: Bool, in ids: [String], main: String?) -> [String] {
+        var current = explicit(ids, main: main)
+        if on {
+            if !current.contains(id) {
+                current.append(id)
+            }
+        } else if current.count > 1 {
+            current.removeAll { $0 == id }
+        }
+        return current
+    }
+
+    /// The Aurora dragged on the map from one display to another. Dropped on
+    /// a display it already fills, nothing changes.
+    static func moving(from source: String, to target: String, in ids: [String], main: String?) -> [String] {
+        let current = explicit(ids, main: main)
+        guard source != target, !current.contains(target) else { return current }
+        return current.contains(source) ? current.map { $0 == source ? target : $0 } : current + [target]
+    }
+
+    /// The list with "the main display" written out, so it can be changed.
+    private static func explicit(_ ids: [String], main: String?) -> [String] {
+        ids.isEmpty ? (main.map { [$0] } ?? []) : ids
     }
 }

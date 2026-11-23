@@ -63,26 +63,41 @@ struct VisualizerScreenTests {
 
     @Test("The helper reads the app's keys for the Aurora, and their absence as off on the main display")
     func options() throws {
-        let json = #"{"awayMinutes":10,"lockScreen":true,"auroraDisplay":"W270"}"#
+        let json = #"{"awayMinutes":10,"lockScreen":true,"auroraDesktop":true,"auroraDisplays":["W270","LAPTOP"]}"#
         let on = try JSONDecoder().decode(MenubarVisualizerOptions.self, from: Data(json.utf8))
         #expect(on.awayMinutes == 10)
         #expect(on.lockScreen == true)
-        #expect(on.auroraDisplay == "W270")
+        #expect(on.auroraDesktop == true)
+        #expect(on.auroraDisplays == ["W270", "LAPTOP"])
 
         let older = try JSONDecoder().decode(MenubarVisualizerOptions.self, from: Data(#"{"desktop":["wave"]}"#.utf8))
         #expect(older.awayMinutes == nil)
         #expect(older.lockScreen == nil)
-        #expect(older.auroraDisplay == nil)
+        #expect(older.auroraDesktop == nil)
+        #expect(older.auroraDisplays == nil)
     }
 
-    @Test("The Aurora fills the chosen display, or the main one when that's gone or none was chosen")
-    func chosenDisplay() {
-        let displays = ["LAPTOP", "W270"]
-        #expect(VisualizerScreenRule.chosenDisplay("W270", in: displays, id: { $0 }) == "W270")
-        #expect(VisualizerScreenRule.chosenDisplay("GONE", in: displays, id: { $0 }) == "LAPTOP")
-        #expect(VisualizerScreenRule.chosenDisplay(nil, in: displays, id: { $0 }) == "LAPTOP")
-        #expect(VisualizerScreenRule.chosenDisplay(nil, in: [String?.none], id: { $0 }) == .some(nil), "A display without a UUID still counts as the main one")
-        #expect(VisualizerScreenRule.chosenDisplay("W270", in: [String](), id: { $0 }) == nil)
+    @Test("The Aurora fills the chosen displays that are connected, or the main one")
+    func chosenDisplays() {
+        let displays = ["LAPTOP", "W270", "TV"]
+        #expect(VisualizerScreenRule.chosenDisplays(["TV", "LAPTOP"], in: displays, id: { $0 }) == ["LAPTOP", "TV"], "In macOS's order")
+        #expect(VisualizerScreenRule.chosenDisplays(["GONE", "W270"], in: displays, id: { $0 }) == ["W270"])
+        #expect(VisualizerScreenRule.chosenDisplays(["GONE"], in: displays, id: { $0 }) == ["LAPTOP"], "None connected: the main one")
+        #expect(VisualizerScreenRule.chosenDisplays(nil, in: displays, id: { $0 }) == ["LAPTOP"])
+        #expect(VisualizerScreenRule.chosenDisplays(nil, in: [String?.none], id: { $0 }) == [nil], "A display without a UUID still counts as the main one")
+        #expect(VisualizerScreenRule.chosenDisplays(["W270"], in: [String](), id: { $0 }).isEmpty)
+    }
+
+    @Test("Behind the windows sits on the wallpaper under the desktop widgets, takes no clicks and rests while covered")
+    @MainActor
+    func windowKinds() {
+        typealias Kind = VisualizerScreenWindow.Kind
+        #expect(Kind.desktop.level.rawValue > Int(CGWindowLevelForKey(.desktopWindow)), "Over the wallpaper")
+        #expect(Kind.desktop.level < DeskWindow.restingLevel, "Under the Bars, Ring and Waveform")
+        #expect(Kind.away.level == .screenSaver && Kind.lockScreen.level == .screenSaver)
+        #expect([Kind.desktop, .away, .lockScreen].filter(\.takesClicks) == [.away], "Only the away screen's black takes clicks")
+        #expect([Kind.desktop, .away, .lockScreen].filter(\.pausesWhileCovered) == [.desktop])
+        #expect(Kind.desktop.fadeFrom == 1 && Kind.away.fadeFrom == 1 && Kind.lockScreen.fadeFrom < 1, "Only the lock screen keeps clear of the clock")
     }
 
     @Test("The snapshot's colours pick the full-screen wave's gradient as they do the desktop's")

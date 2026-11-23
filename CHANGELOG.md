@@ -18,6 +18,17 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [Unreleased]
+
+### New
+
+- **The Aurora behind your windows.** Switch on "Behind your windows" in the Aurora's settings in Desktop Widgets, and the Aurora glows on the desktop, under your windows, icons and widgets, whenever something is playing. It fades away when the music stops, and rests while windows cover it.
+- **The Aurora on more than one display.** Tick each display it should fill in the Aurora's settings, or drag it between displays on the map. The displays you choose apply to all three places: behind your windows, while you're away and on the lock screen.
+
+### Changed
+
+- **Switching on the Aurora tile** now turns on "Behind your windows" and "On the lock screen". Switching it off turns off all three.
+
 ## [0.8.0] - 2026-11-23
 
 ### New

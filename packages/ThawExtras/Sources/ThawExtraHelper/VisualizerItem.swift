@@ -34,8 +34,10 @@ struct MenubarVisualizerOptions: Codable, Equatable {
     var awayMinutes: Int?
     /// While true, the Aurora shows on the lock screen too.
     var lockScreen: Bool?
-    /// The display the Aurora fills, by its UUID; nil for the main one.
-    var auroraDisplay: String?
+    /// While true, the Aurora glows behind the windows.
+    var auroraDesktop: Bool?
+    /// The displays the Aurora fills, by their UUIDs; nil for the main one.
+    var auroraDisplays: [String]?
 }
 
 /// Desktop widget places chosen in Settings. Must match the app's copy

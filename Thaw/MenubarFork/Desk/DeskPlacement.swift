@@ -205,10 +205,12 @@ nonisolated enum DeskPlacement {
         displays.first { $0.id == id } ?? displays.first
     }
 
-    /// The display the Aurora fills, by the same rule: the one chosen, or
-    /// the main display when it's not connected or none is chosen.
-    static func auroraDisplay(_ id: String?, in displays: [DeskDisplay]) -> DeskDisplay? {
-        timelineDisplay(id, in: displays)
+    /// The displays the Aurora fills, in the order macOS lists them: those
+    /// chosen that are connected, or the main display when none is. The
+    /// Visualizer's helper picks them by the same rule.
+    static func auroraDisplays(_ ids: [String], in displays: [DeskDisplay]) -> [DeskDisplay] {
+        let chosen = displays.filter { ids.contains($0.id) }
+        return chosen.isEmpty ? Array(displays.prefix(1)) : chosen
     }
 
     /// The Aurora's marker on the map: a band across the top of the display

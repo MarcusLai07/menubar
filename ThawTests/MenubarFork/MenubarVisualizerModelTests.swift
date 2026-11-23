@@ -150,16 +150,49 @@ struct MenubarVisualizerModelTests {
         #expect(options.lockScreen == true)
         #expect(options.awayMinutes == nil)
 
+        var behind = settings(inMenuBar: false)
+        behind.auroraOnDesktop = true
+        #expect(behind.isActive, "Behind the windows alone runs the helper")
+        #expect(MenubarVisualizerModel.snapshot(behind, themeColors: nil).visualizer?.auroraDesktop == true)
+
         let off = try #require(MenubarVisualizerModel.snapshot(settings(), themeColors: nil).visualizer)
-        #expect(off.awayMinutes == nil && off.lockScreen == nil && off.auroraDisplay == nil, "Off sends nothing, so the snapshot is as it was")
+        #expect(off.awayMinutes == nil && off.lockScreen == nil && off.auroraDesktop == nil && off.auroraDisplays == nil,
+                "Off sends nothing, so the snapshot is as it was")
 
-        locked.auroraDisplay = "W270"
-        #expect(MenubarVisualizerModel.snapshot(locked, themeColors: nil).visualizer?.auroraDisplay == "W270")
+        locked.auroraDisplays = ["W270", "LAPTOP"]
+        #expect(MenubarVisualizerModel.snapshot(locked, themeColors: nil).visualizer?.auroraDisplays == ["W270", "LAPTOP"])
 
-        let sent = MenubarVisualizerOptions(awayMinutes: 5, lockScreen: true, auroraDisplay: "W270")
+        let sent = MenubarVisualizerOptions(awayMinutes: 5, lockScreen: true, auroraDesktop: true, auroraDisplays: ["W270"])
         let data = try JSONEncoder().encode(MenubarWidgetSnapshot(visualizer: sent))
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        #expect(Set(try #require(object["visualizer"] as? [String: Any]).keys) == ["awayMinutes", "lockScreen", "auroraDisplay"])
+        #expect(Set(try #require(object["visualizer"] as? [String: Any]).keys) == ["awayMinutes", "lockScreen", "auroraDesktop", "auroraDisplays"])
+    }
+
+    @Test("The Aurora's displays are kept as a list, starting from the one display 0.8.0 saved")
+    func auroraDisplayList() {
+        #expect(MenubarAuroraDisplays.read(list: nil, legacy: nil).isEmpty, "Never chosen: the main display")
+        #expect(MenubarAuroraDisplays.read(list: nil, legacy: "W270") == ["W270"], "0.8.0's choice carries over")
+        #expect(MenubarAuroraDisplays.read(list: "LAPTOP,W270", legacy: "OLD") == ["LAPTOP", "W270"], "The list wins once saved")
+        #expect(MenubarAuroraDisplays.read(list: "", legacy: "OLD").isEmpty)
+        #expect(MenubarAuroraDisplays.string(["LAPTOP", "W270"]) == "LAPTOP,W270")
+    }
+
+    @Test("Ticking adds a display and clearing removes one, but never the last")
+    func auroraDisplayTicks() {
+        #expect(MenubarAuroraDisplays.setting("W270", on: true, in: [], main: "LAPTOP") == ["LAPTOP", "W270"], "Adding to the main display keeps it")
+        #expect(MenubarAuroraDisplays.setting("W270", on: true, in: ["W270"], main: "LAPTOP") == ["W270"])
+        #expect(MenubarAuroraDisplays.setting("LAPTOP", on: false, in: ["LAPTOP", "W270"], main: "LAPTOP") == ["W270"])
+        #expect(MenubarAuroraDisplays.setting("W270", on: false, in: ["W270"], main: "LAPTOP") == ["W270"], "The last one stays")
+        #expect(MenubarAuroraDisplays.setting("LAPTOP", on: false, in: [], main: "LAPTOP") == ["LAPTOP"])
+    }
+
+    @Test("Dragging the Aurora on the map moves it from one display to another")
+    func auroraDisplayMoves() {
+        #expect(MenubarAuroraDisplays.moving(from: "LAPTOP", to: "W270", in: [], main: "LAPTOP") == ["W270"])
+        #expect(MenubarAuroraDisplays.moving(from: "LAPTOP", to: "TV", in: ["LAPTOP", "W270"], main: "LAPTOP") == ["TV", "W270"])
+        #expect(MenubarAuroraDisplays.moving(from: "LAPTOP", to: "W270", in: ["LAPTOP", "W270"], main: "LAPTOP") == ["LAPTOP", "W270"],
+                "Dropped on a display it already fills: nothing changes")
+        #expect(MenubarAuroraDisplays.moving(from: "W270", to: "W270", in: ["W270"], main: "LAPTOP") == ["W270"])
     }
 
     @Test("A desktop accent sends the theme's colours when only the Aurora uses it")

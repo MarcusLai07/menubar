@@ -15,8 +15,8 @@ struct DeskMapItem: Identifiable {
         case card(DeskCardKind)
         case timeline
         case visualizer(MenubarVisualizerDeskWidget)
-        /// Not a widget on the desktop: a marker for the display the Aurora fills.
-        case aurora
+        /// Not a widget on the desktop: a marker for a display the Aurora fills.
+        case aurora(String)
     }
 
     var kind: Kind
@@ -31,7 +31,7 @@ struct DeskMapItem: Identifiable {
         case let .card(card): "card.\(card.rawValue)"
         case .timeline: "timeline"
         case let .visualizer(widget): "visualizer.\(widget.rawValue)"
-        case .aurora: "aurora"
+        case let .aurora(display): "aurora.\(display)"
         }
     }
 
@@ -116,11 +116,11 @@ struct DeskMapView: View {
         _ = tick
         var items: [DeskMapItem] = []
         // First, so the widgets on the same display are drawn over it.
-        if visualizer.isAwayScreenOn || visualizer.isOnLockScreen,
-           let display = DeskPlacement.auroraDisplay(visualizer.auroraDisplay, in: displays)
-        {
-            let frame = DeskPlacement.auroraFrame(in: display)
-            items.append(DeskMapItem(kind: .aurora, title: String(localized: "Aurora"), symbol: "sparkles", color: .indigo, frame: frame))
+        if visualizer.isAuroraOnDesktop || visualizer.isAwayScreenOn || visualizer.isOnLockScreen {
+            for display in DeskPlacement.auroraDisplays(visualizer.auroraDisplays, in: displays) {
+                let frame = DeskPlacement.auroraFrame(in: display)
+                items.append(DeskMapItem(kind: .aurora(display.id), title: String(localized: "Aurora"), symbol: "sparkles", color: .indigo, frame: frame))
+            }
         }
         if desk.showsTimeline, let display = DeskPlacement.timelineDisplay(timelineDisplay, in: displays) {
             let edge = timelineEdge.flatMap(TimelineEdge.init(rawValue:)) ?? .left
@@ -186,9 +186,11 @@ struct DeskMapView: View {
     private func drop(_ item: DeskMapItem, at topLeft: CGPoint, size: CGSize, layout: DeskMapLayout) {
         let moved = layout.globalRect(topLeft: topLeft, size: item.frame.size)
         switch item.kind {
-        case .aurora:
+        case let .aurora(source):
             guard let display = DeskPlacement.display(for: moved, in: displays) else { return }
-            visualizer.auroraDisplay = display.id
+            visualizer.auroraDisplays = MenubarAuroraDisplays.moving(
+                from: source, to: display.id, in: visualizer.auroraDisplays, main: displays.first?.id
+            )
         case .timeline:
             let center = layout.globalPoint(CGPoint(x: topLeft.x + size.width / 2, y: topLeft.y + size.height / 2))
             guard let target = DeskPlacement.timelineDrop(at: center, displays: displays) else { return }

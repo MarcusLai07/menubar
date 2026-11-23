@@ -44,10 +44,14 @@ enum VisualizerScreenRule {
         return idleSeconds >= TimeInterval(delayMinutes) * 60
     }
 
-    /// The display the Aurora fills: the one chosen in Settings, or the main
-    /// one (listed first) when it isn't connected or none was chosen.
-    static func chosenDisplay<Display>(_ id: String?, in displays: [Display], id displayID: (Display) -> String?) -> Display? {
-        displays.first { id != nil && displayID($0) == id } ?? displays.first
+    /// The displays the Aurora fills, in macOS's order: those chosen in
+    /// Settings that are connected, or the main one (listed first) when none is.
+    static func chosenDisplays<Display>(_ ids: [String]?, in displays: [Display], id displayID: (Display) -> String?) -> [Display] {
+        let chosen = displays.filter { display in
+            guard let id = displayID(display) else { return false }
+            return ids?.contains(id) ?? false
+        }
+        return chosen.isEmpty ? Array(displays.prefix(1)) : chosen
     }
 }
 
@@ -167,16 +171,18 @@ final class LockScreenSpace {
     }
 }
 
-/// The Aurora: across its display while the Mac sits untouched and something
-/// plays, and on the lock screen. Both stay off until the app's snapshot
-/// asks for them.
+/// The Aurora on its displays, in up to three places: behind the windows,
+/// across the display while the Mac sits untouched and something plays, and
+/// on the lock screen. Each stays off until the app's snapshot asks for it.
 @MainActor
 final class VisualizerScreens {
     private let engine: VisualizerEngine
+    private var onDesktop = false
     private var awayMinutes: Int?
     private var onLockScreen = false
-    private var displayID: String?
+    private var displayIDs: [String]?
     private var palette = DeskPalette(hue: 0.75)
+    private var desktop: [VisualizerScreenWindow] = []
     private var away: [VisualizerScreenWindow] = []
     private var locked: [VisualizerScreenWindow] = []
     private var timer: Timer?
@@ -206,27 +212,32 @@ final class VisualizerScreens {
     }
 
     func apply(_ options: MenubarVisualizerOptions?, colors: MenubarWidgetColors?) {
+        onDesktop = options?.auroraDesktop == true
         awayMinutes = options?.awayMinutes
         onLockScreen = options?.lockScreen == true
-        if options?.auroraDisplay != displayID {
-            displayID = options?.auroraDisplay
-            // Put up again on the new display by the update below.
-            close(&away)
-            close(&locked)
+        if options?.auroraDisplays != displayIDs {
+            displayIDs = options?.auroraDisplays
+            // Put up again on the new displays by the update below.
+            closeAll()
         }
         let newPalette = DeskPalette(options: options, colors: colors)
         if newPalette != palette {
             palette = newPalette
-            (away + locked).forEach { $0.setPalette(newPalette) }
+            (desktop + away + locked).forEach { $0.setPalette(newPalette) }
         }
         update()
     }
 
     /// Displays came or went: whatever is up is put up again on the new set.
     private func screensChanged() {
+        closeAll()
+        update()
+    }
+
+    private func closeAll() {
+        close(&desktop)
         close(&away)
         close(&locked)
-        update()
     }
 
     /// Brings the screens in line with the settings and the Mac's state. Runs
@@ -236,12 +247,26 @@ final class VisualizerScreens {
     /// second.
     private func update() {
         let isLocked = VisualizerScreenSignals.isLocked
+        updateDesktop()
         updateLockScreen(isLocked: isLocked)
         updateAway(isLocked: isLocked)
-        if away.isEmpty, locked.isEmpty {
+        if desktop.isEmpty, away.isEmpty, locked.isEmpty {
             renderer = nil
         }
         scheduleChecks()
+    }
+
+    /// Behind the windows: up while it's on. Each window pauses itself while
+    /// covered, and the Aurora fades out while nothing plays.
+    private func updateDesktop() {
+        guard onDesktop else {
+            close(&desktop)
+            return
+        }
+        guard desktop.isEmpty, let renderer = auroraRenderer() else { return }
+        desktop = auroraScreens.map {
+            VisualizerScreenWindow(kind: .desktop, screen: $0.frame, palette: palette, renderer: renderer, engine: engine)
+        }
     }
 
     private func updateLockScreen(isLocked: Bool) {
@@ -249,14 +274,16 @@ final class VisualizerScreens {
             close(&locked)
             return
         }
-        guard locked.isEmpty, let screen = auroraScreen, let space = lockScreenSpace(), let renderer = auroraRenderer() else { return }
-        let window = VisualizerScreenWindow(kind: .lockScreen, screen: screen.frame, palette: palette, renderer: renderer, engine: engine)
-        space.adopt(window.panel)
-        locked = [window]
+        guard locked.isEmpty, let space = lockScreenSpace(), let renderer = auroraRenderer() else { return }
+        locked = auroraScreens.map { screen in
+            let window = VisualizerScreenWindow(kind: .lockScreen, screen: screen.frame, palette: palette, renderer: renderer, engine: engine)
+            space.adopt(window.panel)
+            return window
+        }
     }
 
-    private var auroraScreen: NSScreen? {
-        VisualizerScreenRule.chosenDisplay(displayID, in: NSScreen.screens, id: \.displayUUID)
+    private var auroraScreens: [NSScreen] {
+        VisualizerScreenRule.chosenDisplays(displayIDs, in: NSScreen.screens, id: \.displayUUID)
     }
 
     private func updateAway(isLocked: Bool) {
@@ -271,8 +298,10 @@ final class VisualizerScreens {
             displayHeldAwake: due && VisualizerScreenSignals.displayHeldAwake,
             isLocked: isLocked
         )
-        if shows, !isShowing, let screen = auroraScreen, let renderer = auroraRenderer() {
-            away = [VisualizerScreenWindow(kind: .away, screen: screen.frame, palette: palette, renderer: renderer, engine: engine)]
+        if shows, !isShowing, let renderer = auroraRenderer() {
+            away = auroraScreens.map {
+                VisualizerScreenWindow(kind: .away, screen: $0.frame, palette: palette, renderer: renderer, engine: engine)
+            }
         } else if !shows, isShowing {
             close(&away)
         }
@@ -337,18 +366,49 @@ final class VisualizerScreens {
     }
 }
 
-/// The Aurora on one display: on black while you're away, or over the lock
-/// screen. It fades out while nothing plays and back in when something does.
+/// The Aurora on one display: behind the windows, on black while you're
+/// away, or over the lock screen. It fades out while nothing plays and back
+/// in when something does.
 @MainActor
 final class VisualizerScreenWindow: NSObject {
     enum Kind {
+        /// On the wallpaper, under the desktop widgets, the icons and every app.
+        case desktop
         case away
         case lockScreen
 
         /// Where the Aurora starts fading out toward the top. On the lock
-        /// screen it keeps clear of the clock; away, it has the whole display.
+        /// screen it keeps clear of the clock; elsewhere it has the whole display.
         var fadeFrom: Float {
-            self == .away ? 1 : 0.7
+            self == .lockScreen ? 0.7 : 1
+        }
+
+        /// Just above the wallpaper, a step under the Visualizer's desktop
+        /// widgets (DeskWindow.restingLevel); or over everything.
+        var level: NSWindow.Level {
+            self == .desktop ? NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1) : .screenSaver
+        }
+
+        var collectionBehavior: NSWindow.CollectionBehavior {
+            switch self {
+            case .desktop: [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
+            case .away: [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+            // It joins no Space of its own: LockScreenSpace takes it.
+            case .lockScreen: [.stationary, .ignoresCycle, .fullScreenAuxiliary]
+            }
+        }
+
+        /// Only the away screen takes clicks, so none lands on a window under
+        /// its black. The desktop's go to the desktop, and the lock screen's
+        /// to the password field.
+        var takesClicks: Bool {
+            self == .away
+        }
+
+        /// The desktop's is covered by windows much of the time, and stops
+        /// drawing while it is.
+        var pausesWhileCovered: Bool {
+            self == .desktop
         }
     }
 
@@ -367,6 +427,8 @@ final class VisualizerScreenWindow: NSObject {
     /// Starts idle with the Aurora clear, so it fades in once sound arrives.
     private var idle = true
     private var drewQuietFrame = false
+    private var isVisible = true
+    private var occlusionObserver: (any NSObjectProtocol)?
 
     init(kind: Kind, screen: CGRect, palette: DeskPalette, renderer: AuroraRenderer, engine: VisualizerEngine) {
         self.kind = kind
@@ -378,16 +440,12 @@ final class VisualizerScreenWindow: NSObject {
         panel = NSPanel(contentRect: screen, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         super.init()
 
-        panel.level = .screenSaver
-        // The lock screen's window joins no Space of its own: LockScreenSpace takes it.
-        panel.collectionBehavior = kind == .away
-            ? [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
-            : [.stationary, .ignoresCycle, .fullScreenAuxiliary]
+        panel.level = kind.level
+        panel.collectionBehavior = kind.collectionBehavior
         panel.isOpaque = kind == .away
         panel.backgroundColor = kind == .away ? .black : .clear
         panel.hasShadow = false
-        // On the lock screen every click has to reach the password field.
-        panel.ignoresMouseEvents = kind == .lockScreen
+        panel.ignoresMouseEvents = !kind.takesClicks
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.animationBehavior = .none
@@ -415,9 +473,31 @@ final class VisualizerScreenWindow: NSObject {
         self.link = link
         applyRate()
         engine.setVisible(true, for: self)
+        if kind.pausesWhileCovered {
+            occlusionObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.occlusionChanged() }
+            }
+            occlusionChanged()
+        }
+    }
+
+    /// Covered by windows (or by the lock screen): no drawing, and the tap
+    /// may stop if nothing else is listening.
+    private func occlusionChanged() {
+        let visible = panel.occlusionState.contains(.visible)
+        guard visible != isVisible else { return }
+        isVisible = visible
+        link?.isPaused = !visible
+        engine?.setVisible(visible, for: self)
     }
 
     func close() {
+        if let occlusionObserver {
+            NotificationCenter.default.removeObserver(occlusionObserver)
+        }
+        occlusionObserver = nil
         link?.invalidate()
         link = nil
         engine?.setVisible(false, for: self)

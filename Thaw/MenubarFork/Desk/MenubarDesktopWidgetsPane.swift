@@ -62,7 +62,7 @@ struct MenubarDesktopWidgetsPane: View {
         case .timeline: desk.showsTimeline
         case .encore: desk.showsEncore
         case .bars, .ring, .wave: id.visualizer.map(visualizer.desktopWidgets.contains) ?? false
-        case .aurora: visualizer.isAwayScreenOn || visualizer.isOnLockScreen
+        case .aurora: visualizer.isAuroraOnDesktop || visualizer.isAwayScreenOn || visualizer.isOnLockScreen
         }
     }
 
@@ -80,9 +80,13 @@ struct MenubarDesktopWidgetsPane: View {
                 visualizer.desktopWidgets.remove(widget)
             }
         case .aurora:
-            // Both places at once; its own section switches each.
-            visualizer.isAwayScreenOn = on
+            // On: behind the windows and on the lock screen. Off: everywhere.
+            // Its own section switches each place, the away screen too.
+            visualizer.isAuroraOnDesktop = on
             visualizer.isOnLockScreen = on
+            if !on {
+                visualizer.isAwayScreenOn = false
+            }
         }
         if on { selection = id }
     }
