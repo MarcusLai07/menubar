@@ -18,6 +18,12 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [Unreleased]
+
+### Fixed
+
+- **The Connection widget is no longer cut off at its narrowest.** Resized to its smallest width, the card was drawn a little wider than its window, which clipped its rounded corners and the border down its sides. Its four steps now close up to fit.
+
 ## [0.13.0] - 2026-11-24
 
 ### New

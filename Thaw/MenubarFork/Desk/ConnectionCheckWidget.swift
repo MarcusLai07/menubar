@@ -254,13 +254,14 @@ private struct ConnectionSteps: View {
                 .frame(height: 1)
                 .padding(.horizontal, 40)
                 .offset(y: 16)
+            // The gaps can close up, so at its narrowest the card still fits the four steps.
             HStack(alignment: .top) {
                 ConnectionStep(symbol: linkSymbol, title: linkTitle, value: linkValue, state: steps.link)
-                Spacer()
+                Spacer(minLength: 0)
                 ConnectionStep(symbol: "wifi.router", title: String(localized: "Router"), value: ConnectionCheckModel.milliseconds(reading.routerMs), state: steps.router)
-                Spacer()
+                Spacer(minLength: 0)
                 ConnectionStep(symbol: "server.rack", title: String(localized: "DNS"), value: ConnectionCheckModel.milliseconds(reading.dnsMs), state: steps.dns)
-                Spacer()
+                Spacer(minLength: 0)
                 ConnectionStep(symbol: "globe", title: String(localized: "Internet"), value: internetValue, state: steps.internet)
             }
         }
