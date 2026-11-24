@@ -62,7 +62,7 @@ The notes list the commits since the last release. To write your own instead, pa
 - **Tags:** Menubar's tags start with `v`; Thaw's don't.
 - **Pre-releases:** a version with a suffix, such as `0.3.0-beta.1`, is published as a pre-release, which the updater doesn't offer.
 
-**Local builds.** `Extras/build.sh` still builds and installs straight to `/Applications`. Those copies carry the last release's version and say "built on this Mac" in About. The updater offers the next release over them.
+**Local builds.** `Extras/build.sh` still builds and installs straight to `/Applications`. Those copies carry the last release's version and say "built on this Mac" in About. The updater offers the next release over them. After a good build it clears Xcode's compilation cache once it's over 4 GB, like a release does. The limit is `CACHE_LIMIT_GB` in `build-folder.sh`, which both scripts share.
 
 ## Why the repository is private
 

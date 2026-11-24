@@ -7,8 +7,13 @@
 #   Extras/build.sh            # build and install; restarts it only if it was running
 #   Extras/build.sh --launch   # also quit any running copy and launch the new one
 #   Extras/build.sh --debug    # Debug configuration
+#
+# After a good build, Xcode's compilation cache in build.noindex is cleared
+# once it passes CACHE_LIMIT_GB (in Extras/build-folder.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=Extras/build-folder.sh
+source Extras/build-folder.sh
 
 CONFIG=Release
 LAUNCH=0
@@ -43,6 +48,7 @@ fi
 APP="$DERIVED/Build/Products/$CONFIG/$APP_NAME.app"
 [[ -d "$APP" ]] || { echo "error: build product not found: $APP" >&2; exit 1; }
 codesign --verify --deep --strict "$APP"
+trim_compilation_cache "$DERIVED"
 
 WAS_RUNNING=0
 if pgrep -x "$APP_NAME" >/dev/null; then

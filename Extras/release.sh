@@ -9,7 +9,8 @@
 #   Extras/release.sh 0.2.0 --dry-run        # build and zip only: no commit, tag, push or upload
 #
 # Afterwards build.noindex keeps only this release's zip, notes and log, and
-# Xcode's compilation cache is cleared once it passes CACHE_LIMIT_GB.
+# Xcode's compilation cache is cleared once it passes CACHE_LIMIT_GB (in
+# Extras/build-folder.sh).
 #
 # Needs a clean working tree, the GitHub CLI signed in to the repository's
 # owner, and the repository as the remote named origin. Menubar's tags start
@@ -69,22 +70,15 @@ OUT="$DERIVED/Releases"
 LOG="$OUT/build-$VERSION.log"
 mkdir -p "$OUT"
 
-# Xcode's compilation cache in $DERIVED grows with every build and is never
-# pruned. Past this size it's cleared, and the next build starts it afresh.
-CACHE_LIMIT_GB=4
+# shellcheck source=Extras/build-folder.sh
+source Extras/build-folder.sh
 
 # Run after a release, or a dry run, that got as far as its zip, so the build
 # folder doesn't grow release after release. Every published zip is on GitHub;
 # a failed build keeps everything, its log included.
 tidy_build_folder() {
     find "$OUT" -maxdepth 1 -type f ! -name "*-$VERSION.*" -delete
-    local cache="$DERIVED/CompilationCache.noindex" kb
-    [[ -d "$cache" ]] || return 0
-    kb=$(du -sk "$cache" | cut -f1)
-    if (( kb > CACHE_LIMIT_GB * 1024 * 1024 )); then
-        rm -rf "$cache"
-        echo "Cleared Xcode's compilation cache ($(( kb / 1024 / 1024 )) GB); the next build makes it again"
-    fi
+    trim_compilation_cache "$DERIVED"
 }
 export MENU_BAR_MODEL_PATH="$PWD/packages/MenuBarModel"
 
