@@ -18,7 +18,7 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
-## [Unreleased]
+## [0.13.0] - 2026-11-24
 
 ### New
 
