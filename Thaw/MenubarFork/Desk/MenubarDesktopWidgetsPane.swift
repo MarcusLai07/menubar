@@ -31,7 +31,7 @@ struct MenubarDesktopWidgetsPane: View {
             ThawSection("Arrange") {
                 if anyOn {
                     DeskMapView(desk: desk, visualizer: visualizer, selection: $selection)
-                        .annotation("Click a widget to set it up, or drag it to move it, onto any display. Drop the Timeline near the left or right edge of a display, and the Aurora on the display it should fill. The shaded parts are the menu bar and the Dock.")
+                        .annotation("Click a widget to set it up, or drag it to move it, onto any display. Drop the Timeline near the left or right edge of a display, and the Aurora on the display it should fill. The shaded parts are the menu bar and the Dock. Each set of displays keeps its own layout, so the widgets go back to where you left them when you plug into another monitor.")
                 } else {
                     Text("Switch on a widget below, and it shows up here to place.")
                         .foregroundStyle(ThawInk.supporting)

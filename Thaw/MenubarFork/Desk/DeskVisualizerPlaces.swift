@@ -53,4 +53,18 @@ enum DeskVisualizerPlaces {
         }
         return widget.defaultFrame(in: displays.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900))
     }
+
+    /// Each widget's frame as the helper has it saved, or as last asked of
+    /// it when the helper hasn't taken that yet, as NSStringFromRect writes it.
+    static func savedFrames() -> [String: String] {
+        let helper = helperDefaults
+        var frames: [String: String] = [:]
+        for widget in MenubarVisualizerDeskWidget.allCases {
+            frames[widget.rawValue] = helper?.string(forKey: "deskFrame.\(widget.rawValue)")
+        }
+        if let pending = MenubarVisualizer.places, pending.serial != helper?.integer(forKey: "deskPlacesSerial") {
+            frames.merge(pending.frames) { $1 }
+        }
+        return frames
+    }
 }

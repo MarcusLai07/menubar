@@ -18,6 +18,16 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [Unreleased]
+
+### New
+
+- **Each set of displays keeps its own widget layout.** Menubar remembers where your desktop widgets sit for every combination of displays it has seen, such as your laptop with the 24" monitor at work and with the 27" one at home. Plug into either, and Service Status, Connection, YouTube Music, the Timeline and the Visualizer's desktop widgets go back to where you left them there, at the size you gave them. A combination seen for the first time starts from the layout you had, so arrange the widgets once at each desk.
+
+### Fixed
+
+- **The Visualizer's desktop widgets keep their place when a display is unplugged.** macOS moves them onto the displays that are left, and that used to be saved as their new place.
+
 ## [0.12.0] - 2026-11-24
 
 ### New

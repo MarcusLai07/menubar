@@ -210,7 +210,7 @@ final class DeskWindow: NSObject, NSWindowDelegate {
     }
 
     /// Puts the widget where Settings placed it, at the size it has there;
-    /// windowDidMove saves it.
+    /// takePlaces has saved it.
     func move(to frame: CGRect) {
         panel.setFrame(kind.fitted(frame), display: true)
         redrawIfResized()
@@ -318,7 +318,11 @@ final class DeskWindow: NSObject, NSWindowDelegate {
         CATransaction.commit()
     }
 
+    /// Saves where it's dragged while widgets are edited. A move macOS makes,
+    /// as when its display is unplugged, isn't saved, so the app's layout for
+    /// those displays keeps the place the widget was given.
     func windowDidMove(_: Notification) {
+        guard shield != nil else { return }
         UserDefaults.standard.set(NSStringFromRect(panel.frame), forKey: frameKey)
     }
 

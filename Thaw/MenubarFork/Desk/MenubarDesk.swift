@@ -44,6 +44,8 @@ final class MenubarDesk {
     @ObservationIgnored private(set) var encore: EncoreWidget?
     /// The bar with the Done button while widgets are being edited; made in start.
     @ObservationIgnored private var editBar: DeskEditBar?
+    /// Menubar fork: a layout of the widgets for each set of displays.
+    @ObservationIgnored private let layouts = DeskLayouts()
     @ObservationIgnored private var observers: [NSKeyValueObservation] = []
     @ObservationIgnored private var screenObserver: (any NSObjectProtocol)?
     @ObservationIgnored private(set) weak var appState: AppState?
@@ -170,6 +172,7 @@ final class MenubarDesk {
     /// Called in the main app only.
     func start(appState: AppState) {
         self.appState = appState
+        layouts.start(displays: DeskDisplays.current())
         editBar = DeskEditBar(look: look) { [weak self] in self?.isMoving = false }
         observers = [
             observe(\.menubarDeskServiceStatus),
@@ -197,11 +200,13 @@ final class MenubarDesk {
             observe(\.menubarDeskSizeConnection),
             observe(\.menubarDeskEncoreSize),
         ]
-        // A display plugged in, unplugged or rearranged: every widget goes back to its place.
+        // A display plugged in, unplugged or rearranged: the layout for these
+        // displays comes back, and every widget goes back to its place.
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.layouts.displaysChanged(to: DeskDisplays.current())
                 self?.serviceStatus?.place(force: true)
                 self?.connection?.place(force: true)
                 self?.encore?.place(force: true)

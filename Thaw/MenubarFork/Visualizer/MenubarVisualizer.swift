@@ -157,9 +157,15 @@ final class MenubarVisualizer {
     /// Asks the helper to move widget to frame, from Settings' map. The main
     /// app hears the change and sends it on in the widget snapshot.
     static func requestPlace(_ widget: MenubarVisualizerDeskWidget, frame: CGRect) {
+        requestPlaces([widget.rawValue: NSStringFromRect(frame)])
+    }
+
+    /// Asks the helper to move several widgets, each to a frame as
+    /// NSStringFromRect writes it, as when a layout for the displays comes back.
+    static func requestPlaces(_ frames: [String: String]) {
         // Milliseconds: always new, even after the stored request is cleared.
         let serial = Int(Date().timeIntervalSince1970 * 1000)
-        let request = MenubarVisualizerPlaces(serial: serial, frames: [widget.rawValue: NSStringFromRect(frame)])
+        let request = MenubarVisualizerPlaces(serial: serial, frames: frames)
         if let data = try? JSONEncoder().encode(request) {
             UserDefaults.standard.set(data, forKey: placesKey)
         }
