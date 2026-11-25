@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import AppKit
+import ImageIO
 import SwiftUI
 
 /// YouTube Music's web look: near-black page, dark grey surfaces, white and
@@ -41,60 +42,97 @@ enum EncoreTheme {
     }
 }
 
-/// Downloads and keeps artwork, so scrolling back doesn't fetch it again.
+/// Downloads artwork at the size it's drawn and keeps recent copies, so
+/// scrolling back doesn't fetch it again. What it keeps is capped by decoded
+/// size: a 40-point row holds a 128-pixel copy, not a 544-pixel one.
 @MainActor
 final class ImageStore {
     static let shared = ImageStore()
-    private let memory = NSCache<NSURL, NSImage>()
-    private var inflight: [URL: Task<NSImage?, Never>] = [:]
+    /// The pixel sizes artwork is fetched at, so nearby sizes share a copy.
+    private static let sides = [64, 128, 256, 384, 544, 720, 1080]
+    private let memory = NSCache<NSURL, CGImage>()
+    private var inflight: [URL: Task<CGImage?, Never>] = [:]
     private let session: URLSession
 
     private init() {
-        memory.countLimit = 400
+        memory.totalCostLimit = 32 << 20
         let config = URLSessionConfiguration.default
-        config.urlCache = URLCache(memoryCapacity: 16 << 20, diskCapacity: 200 << 20)
+        // The decoded copies above are the memory cache; downloads stay on disk.
+        config.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 200 << 20)
         config.requestCachePolicy = .returnCacheDataElseLoad
         session = URLSession(configuration: config)
     }
 
-    func cached(_ url: URL?) -> NSImage? {
-        url.flatMap { memory.object(forKey: $0 as NSURL) }
+    /// The copy of `url` to fetch for artwork drawn `pixels` across.
+    static func sized(_ url: URL, pixels: CGFloat) -> (url: URL, side: Int) {
+        let side = sides.first { CGFloat($0) >= pixels } ?? sides[sides.count - 1]
+        return (ItemParser.resized(url, to: side), side)
     }
 
-    func image(for url: URL) async -> NSImage? {
-        if let hit = memory.object(forKey: url as NSURL) { return hit }
+    func cached(_ url: URL) -> CGImage? {
+        memory.object(forKey: url as NSURL)
+    }
+
+    func image(for url: URL, side: Int) async -> CGImage? {
+        if let hit = cached(url) { return hit }
         if let running = inflight[url] { return await running.value }
         let session = self.session
-        let task = Task<NSImage?, Never> {
+        let task = Task<CGImage?, Never> {
             guard let (data, _) = try? await session.data(from: url) else { return nil }
-            return await Task.detached(priority: .utility) { NSImage(data: data) }.value
+            return await Task.detached(priority: .utility) { Self.decode(data, side: side) }.value
         }
         inflight[url] = task
         let image = await task.value
         inflight[url] = nil
-        if let image { memory.setObject(image, forKey: url as NSURL) }
+        if let image { memory.setObject(image, forKey: url as NSURL, cost: image.bytesPerRow * image.height) }
         return image
+    }
+
+    /// Decodes straight to at most `side` pixels, without the full-size picture.
+    private nonisolated static func decode(_ data: Data, side: Int) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: side,
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }
 
 struct RemoteImage: View {
     let url: URL?
     var contentMode: ContentMode = .fill
-    @State private var image: NSImage?
+    @Environment(\.displayScale) private var scale
+    @State private var extent: CGFloat = 0
+    @State private var image: CGImage?
+
+    /// The copy to fetch for the size this is drawn at, once it's laid out.
+    private var source: (url: URL, side: Int)? {
+        guard let url, extent > 0 else { return nil }
+        return ImageStore.sized(url, pixels: extent * scale)
+    }
 
     var body: some View {
+        let source = source
         ZStack {
             Rectangle().fill(EncoreTheme.raised)
-            if let shown = image ?? ImageStore.shared.cached(url) {
-                Image(nsImage: shown)
+            if let shown = image ?? source.flatMap({ ImageStore.shared.cached($0.url) }) {
+                Image(decorative: shown, scale: 1)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
             }
         }
         .clipped()
-        .task(id: url) {
-            guard let url else { image = nil; return }
-            image = await ImageStore.shared.image(for: url)
+        // On screen, so Encore's zoom (WidgetRoot.contentScale) counts too.
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            let drawn = proxy.frame(in: .global).size
+            return max(drawn.width, drawn.height)
+        } action: { extent = $0 }
+        .task(id: source?.url) {
+            guard let source else { image = nil; return }
+            image = await ImageStore.shared.image(for: source.url, side: source.side)
         }
     }
 }
