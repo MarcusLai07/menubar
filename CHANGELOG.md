@@ -18,6 +18,18 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [0.14.0] - 2026-11-25
+
+### Changed
+
+- **YouTube Music lets go of its web page after ten minutes paused.** The hidden YouTube Music page kept growing while it sat paused, by about 120 MB an hour, and passed a gigabyte in a day. Now, once nothing has played for ten minutes, Menubar unloads it; your sign-in, the song and Up next stay. Pressing Play loads it again and picks up the song where it stopped, after a few seconds. A radio's Up next may come back in a different order.
+- **The Visualizer rests while nothing plays.** It used to keep listening, and keep your speakers or AirPods running, even in silence. Now, after 10 seconds of quiet, it stops listening and its bars, widgets and Aurora hold still. It starts again as soon as any app plays. If an app holds the sound output open without playing, the Visualizer keeps listening as before and checks again every minute.
+- **The Aurora's away and lock screens no longer check every second.** The away screen now checks when your Mac will have sat untouched long enough. The lock screen relies on macOS's lock notifications, plus a check every 30 seconds.
+
+### Fixed
+
+- **YouTube Music uses far less memory for cover art.** Every cover it had shown stayed in memory at full size, even the small ones in lists, which added up to about 160 MB. Covers are now kept at the size they're drawn, and only so many at a time.
+
 ## [0.13.1] - 2026-11-24
 
 ### Fixed
