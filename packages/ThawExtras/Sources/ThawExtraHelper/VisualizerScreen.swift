@@ -44,6 +44,27 @@ enum VisualizerScreenRule {
         return idleSeconds >= TimeInterval(delayMinutes) * 60
     }
 
+    /// Seconds until the screens should be looked at again, or nil for not
+    /// until something happens. Five times a second while the away screen is
+    /// up, so a touch ends it at once; otherwise when the Mac will have sat
+    /// untouched long enough for it, or every 2 s once it has, while waiting
+    /// for something to play. The lock screen's own notifications come first;
+    /// it's looked at every 30 s besides.
+    static func nextCheck(awayIsShowing: Bool, delayMinutes: Int?, idleSeconds: TimeInterval, onLockScreen: Bool) -> TimeInterval? {
+        if awayIsShowing {
+            return 0.2
+        }
+        var wait: TimeInterval?
+        if let delayMinutes, delayMinutes > 0 {
+            let remaining = TimeInterval(delayMinutes) * 60 - idleSeconds
+            wait = remaining > 0 ? remaining : 2
+        }
+        if onLockScreen {
+            wait = min(wait ?? 30, 30)
+        }
+        return wait
+    }
+
     /// The displays the Aurora fills, in macOS's order: those chosen in
     /// Settings that are connected, or the main one (listed first) when none is.
     static func chosenDisplays<Display>(_ ids: [String]?, in displays: [Display], id displayID: (Display) -> String?) -> [Display] {
@@ -85,21 +106,31 @@ enum VisualizerScreenSignals {
     /// Whether any app is playing through the current output. macOS keeps the
     /// device running while something plays, and for a moment after.
     static var outputIsRunning: Bool {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
+        outputDevice.map(isRunning) ?? false
+    }
+
+    /// The device sound now plays through.
+    static var outputDevice: AudioObjectID? {
         var device = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr else {
-            return false
+        guard read(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, into: &device),
+              device != kAudioObjectUnknown
+        else {
+            return nil
         }
-        address.mSelector = kAudioDevicePropertyDeviceIsRunningSomewhere
+        return device
+    }
+
+    /// Whether any app (the Visualizer's own tap included) is using device.
+    static func isRunning(_ device: AudioObjectID) -> Bool {
         var running: UInt32 = 0
-        size = UInt32(MemoryLayout<UInt32>.size)
-        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &running) == noErr else { return false }
-        return running != 0
+        return read(device, kAudioDevicePropertyDeviceIsRunningSomewhere, into: &running) && running != 0
+    }
+
+    /// Both properties read here are 32-bit: a device ID, or a flag.
+    private static func read(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, into value: inout UInt32) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr
     }
 
     /// An app is keeping the display awake, as video players do while they play.
@@ -186,7 +217,6 @@ final class VisualizerScreens {
     private var away: [VisualizerScreenWindow] = []
     private var locked: [VisualizerScreenWindow] = []
     private var timer: Timer?
-    private var timerInterval: TimeInterval?
     private var lockSpace: LockScreenSpace?
     private var triedLockSpace = false
     /// Held only while a window is up, so Metal's memory goes back after.
@@ -240,11 +270,9 @@ final class VisualizerScreens {
         close(&locked)
     }
 
-    /// Brings the screens in line with the settings and the Mac's state. Runs
-    /// every second while either is on, and five times a second while the
-    /// away screen is up, so a touch ends it at once. The lock and unlock
-    /// notifications run it too, so the lock screen doesn't wait for the
-    /// second.
+    /// Brings the screens in line with the settings and the Mac's state:
+    /// when they change, on the lock and unlock notifications, and when
+    /// VisualizerScreenRule.nextCheck says.
     private func update() {
         let isLocked = VisualizerScreenSignals.isLocked
         updateDesktop()
@@ -340,22 +368,20 @@ final class VisualizerScreens {
     }
 
     private func scheduleChecks() {
-        let interval: TimeInterval? = if !away.isEmpty {
-            0.2
-        } else if awayMinutes != nil || onLockScreen {
-            1
-        } else {
-            nil
-        }
-        guard interval != timerInterval else { return }
         timer?.invalidate()
         timer = nil
-        timerInterval = interval
-        guard let interval else { return }
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+        guard let wait = VisualizerScreenRule.nextCheck(
+            awayIsShowing: !away.isEmpty,
+            delayMinutes: awayMinutes,
+            idleSeconds: VisualizerScreenSignals.idleSeconds,
+            onLockScreen: onLockScreen
+        ) else {
+            return
+        }
+        let timer = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.update() }
         }
-        timer.tolerance = interval / 4
+        timer.tolerance = min(wait / 4, 1)
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -412,23 +438,15 @@ final class VisualizerScreenWindow: NSObject {
         }
     }
 
-    private static let frameRate: Float = 60
-    private static let idleFrameRate: Float = 10
-
     let panel: NSPanel
     private let kind: Kind
     private let aurora: AuroraView
     private let renderer: AuroraRenderer
     private var palette: DeskPalette
     private weak var engine: VisualizerEngine?
-    private var link: CADisplayLink?
+    private var loop: VisualizerDrawLoop?
     /// The first frame's time, so the ribbons start drifting from the same place.
     private var start: CFTimeInterval?
-    /// Starts idle with the Aurora clear, so it fades in once sound arrives.
-    private var idle = true
-    private var drewQuietFrame = false
-    private var isVisible = true
-    private var occlusionObserver: (any NSObjectProtocol)?
 
     init(kind: Kind, screen: CGRect, palette: DeskPalette, renderer: AuroraRenderer, engine: VisualizerEngine) {
         self.kind = kind
@@ -468,39 +486,19 @@ final class VisualizerScreenWindow: NSObject {
             }
         }
 
-        let link = aurora.displayLink(target: self, selector: #selector(tick(_:)))
-        link.add(to: .main, forMode: .common)
-        self.link = link
-        applyRate()
-        engine.setVisible(true, for: self)
-        if kind.pausesWhileCovered {
-            occlusionObserver = NotificationCenter.default.addObserver(
-                forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.occlusionChanged() }
-            }
-            occlusionChanged()
-        }
-    }
-
-    /// Covered by windows (or by the lock screen): no drawing, and the tap
-    /// may stop if nothing else is listening.
-    private func occlusionChanged() {
-        let visible = panel.occlusionState.contains(.visible)
-        guard visible != isVisible else { return }
-        isVisible = visible
-        link?.isPaused = !visible
-        engine?.setVisible(visible, for: self)
+        // Starts idle with the Aurora clear, so it fades in once sound arrives.
+        // Covered by windows (or by the lock screen), it doesn't draw.
+        let loop = VisualizerDrawLoop(
+            view: aurora, engine: engine, rate: 60, startsIdle: true,
+            pausesWhileCovered: kind.pausesWhileCovered ? panel : nil
+        ) { [weak self] timestamp in self?.draw(at: timestamp) }
+        loop.onIdleChange = { [weak self] idle in self?.fade(in: !idle) }
+        self.loop = loop
     }
 
     func close() {
-        if let occlusionObserver {
-            NotificationCenter.default.removeObserver(occlusionObserver)
-        }
-        occlusionObserver = nil
-        link?.invalidate()
-        link = nil
-        engine?.setVisible(false, for: self)
+        loop?.stop()
+        loop = nil
         panel.orderOut(nil)
         panel.contentView = nil
         panel.close()
@@ -511,35 +509,17 @@ final class VisualizerScreenWindow: NSObject {
         self.palette = palette
     }
 
-    private func applyRate() {
-        let rate = idle ? Self.idleFrameRate : Self.frameRate
-        link?.preferredFrameRateRange = CAFrameRateRange(minimum: idle ? 5 : 30, maximum: rate, preferred: rate)
+    /// In as sound starts, and out once it stops.
+    private func fade(in visible: Bool) {
+        let aurora = aurora
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = visible ? 0.8 : 2
+            aurora.animator().alphaValue = visible ? 1 : 0
+        }
     }
 
-    @objc private func tick(_ link: CADisplayLink) {
-        guard let engine else { return }
-        engine.prepare(now: link.timestamp)
-        if engine.isIdle != idle {
-            idle = engine.isIdle
-            applyRate()
-            let aurora = aurora
-            let visible = !idle
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = visible ? 0.8 : 2
-                aurora.animator().alphaValue = visible ? 1 : 0
-            }
-        }
-        // Silent for a while and faded out: keep the last frame instead of drawing it again.
-        if engine.isQuiet {
-            if drewQuietFrame { return }
-            drewQuietFrame = true
-        } else {
-            drewQuietFrame = false
-        }
-        draw(at: link.timestamp, frame: engine.analyzer.frame)
-    }
-
-    private func draw(at timestamp: CFTimeInterval, frame: VisualizerFrame) {
+    private func draw(at timestamp: CFTimeInterval) {
+        guard let frame = engine?.analyzer.frame else { return }
         let start = start ?? timestamp
         self.start = start
         guard let drawable = aurora.metalLayer.nextDrawable(), let buffer = renderer.makeCommandBuffer() else { return }

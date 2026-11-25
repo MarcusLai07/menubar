@@ -107,4 +107,17 @@ struct VisualizerScreenTests {
         #expect(DeskPalette(options: options, colors: nil) == DeskPalette(hue: 0.58))
         #expect(DeskPalette(options: nil, colors: nil) == DeskPalette(hue: 0.75), "Violet when nothing is chosen")
     }
+
+    @Test("The screens are looked at when the away screen is due, not every second")
+    func nextCheck() {
+        func next(showing: Bool = false, minutes: Int? = 5, idle: TimeInterval = 0, lock: Bool = false) -> TimeInterval? {
+            VisualizerScreenRule.nextCheck(awayIsShowing: showing, delayMinutes: minutes, idleSeconds: idle, onLockScreen: lock)
+        }
+        #expect(next(minutes: nil) == nil, "Neither on: nothing to wait for")
+        #expect(next(idle: 60) == 240, "Away after five minutes, one gone: four to wait")
+        #expect(next(idle: 400) == 2, "Due already: waits for something to play")
+        #expect(next(showing: true) == 0.2, "Up: a touch ends it at once")
+        #expect(next(minutes: nil, lock: true) == 30, "The lock screen has its own notifications, and a slow look besides")
+        #expect(next(idle: 290, lock: true) == 10, "Whichever comes first")
+    }
 }

@@ -101,19 +101,13 @@ enum VisualizerBars {
 /// rests while nothing plays.
 @MainActor
 final class VisualizerItem: NSObject {
-    private static let frameRate: Float = 30
-    private static let idleFrameRate: Float = 10
-
     private let statusItem: NSStatusItem
     private let engine: VisualizerEngine
     private let container = CALayer()
     private var bars: [CALayer] = []
     private var options = MenubarVisualizerOptions()
     private var themeColors: MenubarWidgetColors?
-    private var link: CADisplayLink?
-    private var isShown = true
-    private var idle = false
-    private var drewQuietFrame = false
+    private var loop: VisualizerDrawLoop?
     private var drawnDark: Bool?
     private var appearanceObservation: NSKeyValueObservation?
 
@@ -154,25 +148,20 @@ final class VisualizerItem: NSObject {
             drawnDark = nil
             recolourIfNeeded()
         }
-        drewQuietFrame = false
+        loop?.redraw()
         draw()
     }
 
     /// Thaw, or the app's snapshot, shows or hides the item.
     func setShown(_ shown: Bool) {
-        guard shown != isShown else { return }
-        isShown = shown
-        link?.isPaused = !shown
-        engine.setVisible(shown, for: self)
+        loop?.setVisible(shown)
     }
 
-    /// Stops for good, before the item leaves the menu bar. The display link
-    /// holds this drawer until it's invalidated.
+    /// Stops for good, before the item leaves the menu bar.
     func stop() {
-        link?.invalidate()
-        link = nil
+        loop?.stop()
+        loop = nil
         appearanceObservation = nil
-        engine.setVisible(false, for: self)
     }
 
     // MARK: Drawing
@@ -217,33 +206,8 @@ final class VisualizerItem: NSObject {
     }
 
     private func startDrawing() {
-        guard link == nil, let button = statusItem.button else { return }
-        let link = button.displayLink(target: self, selector: #selector(tick(_:)))
-        link.add(to: .main, forMode: .common)
-        self.link = link
-        applyFrameRate()
-        engine.setVisible(true, for: self)
-    }
-
-    private func applyFrameRate() {
-        let rate = idle ? Self.idleFrameRate : Self.frameRate
-        link?.preferredFrameRateRange = CAFrameRateRange(minimum: rate / 2, maximum: rate, preferred: rate)
-    }
-
-    @objc private func tick(_ link: CADisplayLink) {
-        engine.prepare(now: link.timestamp)
-        if engine.isIdle != idle {
-            idle = engine.isIdle
-            applyFrameRate()
-        }
-        // Silent and every bar has fallen: keep the last frame instead of drawing it again.
-        if engine.isQuiet {
-            if drewQuietFrame { return }
-            drewQuietFrame = true
-        } else {
-            drewQuietFrame = false
-        }
-        draw()
+        guard loop == nil, let button = statusItem.button else { return }
+        loop = VisualizerDrawLoop(view: button, engine: engine, rate: 30) { [weak self] _ in self?.draw() }
     }
 
     private func draw() {

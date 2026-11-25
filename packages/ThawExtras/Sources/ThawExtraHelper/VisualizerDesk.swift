@@ -133,20 +133,13 @@ final class VisualizerDesk {
 /// helper forward and take the menu bar's app menus with it.
 @MainActor
 final class DeskWindow: NSObject, NSWindowDelegate {
-    private static let frameRate: Float = 60
-    private static let idleFrameRate: Float = 10
-
     let kind: DeskWidgetKind
     private let panel: NSPanel
     /// Built for one size, so it's built again when the window is resized.
     private var widget: DeskWidget
     private var palette: DeskPalette
     private weak var engine: VisualizerEngine?
-    private var link: CADisplayLink?
-    private var isVisible = true
-    private var idle = false
-    private var drewQuietFrame = false
-    private var occlusionObserver: (any NSObjectProtocol)?
+    private var loop: VisualizerDrawLoop?
     /// Over the widget while widgets are being edited.
     private var shield: DeskWidgetShield?
 
@@ -183,26 +176,12 @@ final class DeskWindow: NSObject, NSWindowDelegate {
         panel.contentView = host
         panel.delegate = self
         panel.orderFrontRegardless()
-
-        occlusionObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.occlusionChanged() }
-        }
-        let link = host.displayLink(target: self, selector: #selector(tick(_:)))
-        link.add(to: .main, forMode: .common)
-        self.link = link
-        applyRate()
-        engine.setVisible(true, for: self)
+        loop = VisualizerDrawLoop(view: host, engine: engine, rate: 60, pausesWhileCovered: panel) { [weak self] _ in self?.drawFrame() }
     }
 
     func close() {
-        link?.invalidate()
-        link = nil
-        if let occlusionObserver {
-            NotificationCenter.default.removeObserver(occlusionObserver)
-        }
-        engine?.setVisible(false, for: self)
+        loop?.stop()
+        loop = nil
         panel.delegate = nil
         panel.orderOut(nil)
         panel.contentView = nil
@@ -230,11 +209,10 @@ final class DeskWindow: NSObject, NSWindowDelegate {
     }
 
     /// Builds the widget again at the window's size once that has changed,
-    /// with a new host view and display link for it.
+    /// with a new host view to draw it in.
     private func redrawIfResized() {
         let size = panel.frame.size
         guard size != widget.size else { return }
-        link?.invalidate()
         let widget = kind.makeWidget(size: size)
         widget.setPalette(palette)
         self.widget = widget
@@ -244,12 +222,7 @@ final class DeskWindow: NSObject, NSWindowDelegate {
             shield.frame = host.bounds
             host.addSubview(shield)
         }
-        let link = host.displayLink(target: self, selector: #selector(tick(_:)))
-        link.add(to: .main, forMode: .common)
-        link.isPaused = !isVisible
-        self.link = link
-        drewQuietFrame = false
-        applyRate()
+        loop?.attach(to: host)
     }
 
     /// Just above the wallpaper, under the desktop icons.
@@ -285,33 +258,8 @@ final class DeskWindow: NSObject, NSWindowDelegate {
         }
     }
 
-    private func applyRate() {
-        let rate = idle ? Self.idleFrameRate : Self.frameRate
-        link?.preferredFrameRateRange = CAFrameRateRange(minimum: idle ? 5 : 30, maximum: rate, preferred: rate)
-    }
-
-    private func occlusionChanged() {
-        let visible = panel.occlusionState.contains(.visible)
-        guard visible != isVisible else { return }
-        isVisible = visible
-        link?.isPaused = !visible
-        engine?.setVisible(visible, for: self)
-    }
-
-    @objc private func tick(_ link: CADisplayLink) {
+    private func drawFrame() {
         guard let engine else { return }
-        engine.prepare(now: link.timestamp)
-        if engine.isIdle != idle {
-            idle = engine.isIdle
-            applyRate()
-        }
-        // Silent and every bar has fallen: keep the last frame instead of drawing it again.
-        if engine.isQuiet {
-            if drewQuietFrame { return }
-            drewQuietFrame = true
-        } else {
-            drewQuietFrame = false
-        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         widget.update(engine.analyzer.frame)
