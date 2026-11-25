@@ -110,6 +110,9 @@ final class InnerTubeClient {
 
     func clearCache() { cache.removeAll() }
 
+    /// Cancels its requests and lets its URL session go, which a session never does on its own.
+    func invalidate() { urlSession.invalidateAndCancel() }
+
     private func waitForContext() async throws -> PageContext {
         if let context { return context }
         return try await withCheckedThrowingContinuation { continuation in
@@ -176,7 +179,13 @@ final class InnerTubeClient {
             throw InnerTubeError.http(status)
         }
         let json = try await Task.detached(priority: .userInitiated) { try EncoreJSON(data: data) }.value
-        if let cacheKey, let ttl { cache[cacheKey] = (Date().addingTimeInterval(ttl), json) }
+        if let cacheKey, let ttl {
+            // Keep only answers still fresh, and at most the latest 40 of them.
+            let now = Date()
+            cache = cache.filter { $0.value.expires > now }
+            if cache.count >= 40, let oldest = cache.min(by: { $0.value.expires < $1.value.expires })?.key { cache[oldest] = nil }
+            cache[cacheKey] = (now.addingTimeInterval(ttl), json)
+        }
         return json
     }
 

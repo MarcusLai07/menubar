@@ -35,20 +35,33 @@ struct PageState: Equatable, Sendable {
     var volume: Double = 1
 }
 
-/// Owns the one hidden music.youtube.com page for the life of the app. It
-/// plays the audio (Premium audio is copy-protected and only plays in
-/// YouTube's own web player), lends its identity to the native API calls,
-/// and takes transport commands.
+/// Owns the one hidden music.youtube.com page. It plays the audio (Premium
+/// audio is copy-protected and only plays in YouTube's own web player), lends
+/// its identity to the native API calls, and takes transport commands.
+///
+/// YouTube Music's page keeps growing while it sits paused (about 120 MB an
+/// hour, past a gigabyte in a day), so after ten minutes without playing it's
+/// unloaded. Playing anything loads it again; the sign-in stays in the data store.
 @MainActor
 final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     /// A current Safari identity: Google is happier signing in, and YouTube
     /// serves the normal desktop web player.
     static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15"
     static let home = URL(string: "https://music.youtube.com/")!
+    /// How long the page may sit without playing before it's unloaded.
+    static let sleepAfter: Duration = .seconds(10 * 60)
 
     private let logger = Logger(subsystem: "com.marcuslai.Menubar", category: "page")
-    let webView: WKWebView
+    /// The page, or nil while it's unloaded.
+    private var webView: WKWebView?
     private let hostWindow: NSWindow
+    private var sleepTask: Task<Void, Never>?
+
+    /// What to play once a page loaded after a sleep has finished loading.
+    private var pendingPlay: Endpoint?
+    /// Where to start once that song plays, and a volume set while unloaded.
+    private var pendingSeek: (videoId: String?, position: Double)?
+    private var pendingVolume: Double?
 
     /// The document whose messages are trusted. A new one is accepted only
     /// after a navigation commits, so late messages from an old page are dropped.
@@ -61,21 +74,10 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     /// The page's own queue: what will really play next.
     var onQueue: (([QueueItem]) -> Void)?
 
+    /// True while the page is unloaded to save memory.
+    var isAsleep: Bool { webView == nil }
+
     override init() {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default()
-        config.mediaTypesRequiringUserActionForPlayback = []
-        config.allowsAirPlayForMediaPlayback = true
-        config.preferences.isElementFullscreenEnabled = false
-
-        let controller = WKUserContentController()
-        controller.addUserScript(WKUserScript(source: EncoreScripts.playerBridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        config.userContentController = controller
-
-        // A desktop-sized page, so YouTube serves its normal layout and player.
-        webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: config)
-        webView.customUserAgent = Self.userAgent
-
         // The page lives in a 1×1 transparent, click-through window that stays
         // on screen, so hiding the widget never stops the music.
         hostWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
@@ -89,18 +91,37 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         hostWindow.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
         hostWindow.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
         hostWindow.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
-        hostWindow.contentView?.addSubview(webView)
-
         super.init()
-        controller.add(self, name: "encore")
-        webView.navigationDelegate = self
         hostWindow.orderFrontRegardless()
+    }
+
+    /// The page's web view, made when there's none.
+    private func loadedWebView() -> WKWebView {
+        if let webView { return webView }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.allowsAirPlayForMediaPlayback = true
+        config.preferences.isElementFullscreenEnabled = false
+
+        let controller = WKUserContentController()
+        controller.addUserScript(WKUserScript(source: EncoreScripts.playerBridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        controller.add(self, name: "encore")
+        config.userContentController = controller
+
+        // A desktop-sized page, so YouTube serves its normal layout and player.
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: config)
+        webView.customUserAgent = Self.userAgent
+        webView.navigationDelegate = self
+        hostWindow.contentView?.addSubview(webView)
+        self.webView = webView
+        return webView
     }
 
     /// Loads (or reloads) the YouTube Music home page.
     func loadHome() {
         acceptingNewDocument = true
-        webView.load(URLRequest(url: Self.home))
+        loadedWebView().load(URLRequest(url: Self.home))
     }
 
     /// Tears the page down: stops the audio and removes its hidden window.
@@ -109,19 +130,55 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         onContext = nil
         onState = nil
         onQueue = nil
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: "encore")
-        webView.navigationDelegate = nil
-        webView.stopLoading()
-        webView.loadHTMLString("", baseURL: nil)
+        unload()
         hostWindow.orderOut(nil)
         hostWindow.contentView = nil
         hostWindow.close()
     }
 
+    /// Drops the web view, which ends its web process and frees its memory.
+    private func unload() {
+        sleepTask?.cancel()
+        sleepTask = nil
+        guard let webView else { return }
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "encore")
+        webView.navigationDelegate = nil
+        webView.stopLoading()
+        webView.loadHTMLString("", baseURL: nil)
+        webView.removeFromSuperview()
+        self.webView = nil
+        documentId = nil
+        hasDocument = false
+        acceptingNewDocument = true
+    }
+
+    /// Counts down to unloading while nothing plays; playing stops the count.
+    private func noteIdle(_ idle: Bool) {
+        guard idle else {
+            sleepTask?.cancel()
+            sleepTask = nil
+            return
+        }
+        guard sleepTask == nil, !isAsleep else { return }
+        sleepTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.sleepAfter)
+            guard !Task.isCancelled, let self else { return }
+            logger.notice("Nothing played for ten minutes; unloading the page")
+            unload()
+        }
+    }
+
     // MARK: - Commands
 
-    /// Plays an item the way clicking it on the website would.
-    func play(_ endpoint: Endpoint) async {
+    /// Plays an item the way clicking it on the website would, from
+    /// `position` seconds in when given. An unloaded page is loaded first.
+    func play(_ endpoint: Endpoint, from position: Double? = nil) async {
+        if let position { pendingSeek = (endpoint.videoId, position) }
+        guard !isAsleep else {
+            pendingPlay = endpoint
+            loadHome()
+            return
+        }
         let route = await call("return window.__encore ? window.__encore.play(endpoint) : 'missing';",
                                ["endpoint": endpoint.raw]) as? String
         guard route == "fallback" || route == "missing" || route == nil else { return }
@@ -133,7 +190,7 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         if let list = endpoint.playlistId { items.append(URLQueryItem(name: "list", value: list)) }
         guard !items.isEmpty else { return }
         components.queryItems = items
-        guard let url = components.url else { return }
+        guard let url = components.url, let webView else { return }
         logger.notice("Router unavailable (\(route ?? "nil", privacy: .public)); opening the watch page")
         acceptingNewDocument = true
         if hasDocument {
@@ -149,11 +206,16 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     func next() { Task { _ = await call("return window.__encore?.next();") } }
     func previous() { Task { _ = await call("return window.__encore?.previous();") } }
     func seek(to seconds: Double) { Task { _ = await call("return window.__encore?.seek(t);", ["t": seconds]) } }
-    func setVolume(_ fraction: Double) { Task { _ = await call("return window.__encore?.setVolume(v);", ["v": fraction]) } }
-    func refreshContext() { Task { _ = await call("return window.__encore?.refreshContext();") } }
+
+    func setVolume(_ fraction: Double) {
+        guard !isAsleep else { pendingVolume = fraction; return }
+        pendingVolume = nil
+        Task { _ = await call("return window.__encore?.setVolume(v);", ["v": fraction]) }
+    }
 
     @discardableResult
     private func call(_ body: String, _ arguments: [String: Any] = [:]) async -> Any? {
+        guard let webView else { return nil }
         do {
             return try await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: .page)
         } catch {
@@ -205,6 +267,13 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             state.ad = body["ad"] as? Bool ?? false
             state.volume = (body["volume"] as? NSNumber)?.doubleValue ?? 1
             onState?(state)
+            noteIdle(!state.playing)
+            if state.playing, !state.ad {
+                // The song asked for after a sleep has started: put it back where it was.
+                if let seek = pendingSeek, seek.videoId == state.videoId { self.seek(to: seek.position) }
+                pendingSeek = nil
+                if let volume = pendingVolume { setVolume(volume) }
+            }
         case "queue":
             guard let text = body["items"] as? String else { return }
             let data = Data(text.utf8)
@@ -229,6 +298,11 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         logger.notice("Page loaded: \(webView.url?.host() ?? "?", privacy: .public)")
+        noteIdle(true)
+        if let endpoint = pendingPlay {
+            pendingPlay = nil
+            Task { await play(endpoint) }
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation?, withError error: Error) {

@@ -100,6 +100,7 @@ final class EncoreModel {
         keyMonitor = nil
         login = nil
         page.close()
+        client.invalidate()
     }
 
     private func contextArrived(_ context: PageContext) {

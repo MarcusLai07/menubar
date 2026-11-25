@@ -74,19 +74,43 @@ final class PlayerService {
 
     // MARK: - Commands
 
-    func play(_ endpoint: Endpoint?) {
+    func play(_ endpoint: Endpoint?, from position: Double? = nil) {
         guard let endpoint, endpoint.isPlayable else { return }
         isStarting = true
         Task {
-            await page.play(endpoint)
+            await page.play(endpoint, from: position)
             try? await Task.sleep(for: .seconds(8))
             isStarting = false
         }
     }
 
-    func togglePlay() { if isPlaying { page.pause() } else { page.resume() } }
-    func next() { page.next() }
-    func previous() { page.previous() }
+    func togglePlay() {
+        if isPlaying {
+            page.pause()
+        } else if page.isAsleep, let track {
+            // The page was unloaded while paused: load the same song again, at the same spot.
+            play(.watch(videoId: track.videoId, playlistId: playlistId), from: position())
+        } else {
+            page.resume()
+        }
+    }
+
+    func next() {
+        if page.isAsleep { step(1) } else { page.next() }
+    }
+
+    func previous() {
+        if page.isAsleep { step(-1) } else { page.previous() }
+    }
+
+    /// Moves along Up next while the page is unloaded, as it has no queue to step through.
+    private func step(_ offset: Int) {
+        guard let queue = upNext?.queue,
+              let index = queue.firstIndex(where: { $0.videoId == track?.videoId }),
+              queue.indices.contains(index + offset)
+        else { return }
+        jump(to: queue[index + offset])
+    }
 
     func seek(to seconds: Double) {
         guard !isAd else { return }
