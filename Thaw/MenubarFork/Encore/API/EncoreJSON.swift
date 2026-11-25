@@ -44,7 +44,6 @@ nonisolated struct EncoreJSON: @unchecked Sendable {
     var exists: Bool { value != nil }
     var string: String? { value as? String }
     var int: Int? { (value as? NSNumber)?.intValue ?? (value as? String).flatMap { Int($0) } }
-    var double: Double? { (value as? NSNumber)?.doubleValue ?? (value as? String).flatMap { Double($0) } }
     var bool: Bool? { (value as? NSNumber)?.boolValue }
     var array: [EncoreJSON] { (value as? [Any])?.map(EncoreJSON.init) ?? [] }
     var dictionary: [String: EncoreJSON] { (value as? [String: Any])?.mapValues(EncoreJSON.init) ?? [:] }

@@ -68,16 +68,11 @@ final class BrowseModel {
                 if shelf.title == nil, shelf.style == .list,
                    let index = current.shelves.lastIndex(where: { $0.style == .list })
                 {
-                    let start = current.shelves[index].items.count
-                    current.shelves[index].items += shelf.items.enumerated().map { offset, item in
-                        item.renumbered(start + offset)
-                    }
+                    current.shelves[index].appendRenumbered(shelf.items)
                 } else {
-                    current.shelves.append(Shelf(
-                        id: "\(current.shelves.count)-\(shelf.id)", title: shelf.title, strapline: shelf.strapline,
-                        thumbnail: shelf.thumbnail, style: shelf.style, items: shelf.items,
-                        more: shelf.more, playAll: shelf.playAll
-                    ))
+                    var added = shelf
+                    added.id = "\(current.shelves.count)-\(shelf.id)"
+                    current.shelves.append(added)
                 }
             }
             current.continuation = more.continuation
@@ -85,17 +80,5 @@ final class BrowseModel {
         } catch {
             page?.continuation = token
         }
-    }
-}
-
-extension MediaItem {
-    /// The same item with a new position in its list, for unique ids after merging.
-    func renumbered(_ position: Int) -> MediaItem {
-        let base = id.split(separator: "#").first.map(String.init) ?? id
-        return MediaItem(
-            id: "\(base)#\(position)", kind: kind, title: title, subtitle: subtitle, thumbnail: thumbnail,
-            open: open, play: play, videoId: videoId, duration: duration, trackNumber: trackNumber,
-            accent: accent, isWide: isWide, isExplicit: isExplicit
-        )
     }
 }

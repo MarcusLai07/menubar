@@ -37,7 +37,7 @@ final class DesktopsStrip {
     @ObservationIgnored private var desktops: [MacDesktop] = []
     @ObservationIgnored private var refreshLoop: Task<Void, Never>?
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
-    @ObservationIgnored private var enabledObserver: NSKeyValueObservation?
+    @ObservationIgnored private var enabledWatch: DefaultsWatch?
     /// Desktops already tried automatically, so a write that doesn't take isn't retried every refresh.
     @ObservationIgnored private var autoSetUpTried: Set<Int> = []
 
@@ -96,9 +96,7 @@ final class DesktopsStrip {
     /// hears the switch flipped there.
     func start(widgets: MenubarWidgets) {
         self.widgets = widgets
-        enabledObserver = UserDefaults.standard.observe(\.menubarDesktopsEnabled) { [weak self] _, _ in
-            Task { @MainActor in self?.applyEnabled() }
-        }
+        enabledWatch = DefaultsWatch([Self.enabledKey]) { [weak self] in self?.applyEnabled() }
         applyEnabled()
     }
 
@@ -216,8 +214,8 @@ final class DesktopsStrip {
 
     private func handle(_ event: MenubarWidgetEvent) {
         switch event {
-        case let .segment(id, icon):
-            perform(DesktopsStripModel.action(forTile: id, icon: icon, in: desktops))
+        case let .segment(id, _):
+            perform(DesktopsStripModel.action(forTile: id, in: desktops))
         case let .menu(id):
             performMenu(id)
         case .click:
@@ -249,13 +247,5 @@ final class DesktopsStrip {
         } else if id == "missionControl" {
             MacDesktops.openMissionControl()
         }
-    }
-}
-
-extension UserDefaults {
-    /// The desktops strip's switch, by key path so a change made in the
-    /// Settings process can be observed. Named after DesktopsStrip.enabledKey.
-    @objc dynamic var menubarDesktopsEnabled: Bool {
-        bool(forKey: DesktopsStrip.enabledKey)
     }
 }

@@ -11,13 +11,9 @@ import SwiftUI
 
 /// Where a widget sits: among the menu bar's items on the right, as a helper's
 /// status item, or on the left after the app's menus, in a panel of Menubar's own.
-nonisolated enum MenubarWidgetPosition: String, CaseIterable, Identifiable {
+nonisolated enum MenubarWidgetPosition: String {
     case left
     case right
-
-    var id: String {
-        rawValue
-    }
 }
 
 /// What a widget shows on the left side for one display.

@@ -113,7 +113,7 @@ struct ProgressLine: View {
     @Environment(EncoreModel.self) private var app
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+        TimelineView(.animation(minimumInterval: 0.5, paused: !app.player.isPlaying)) { context in
             GeometryReader { proxy in
                 let player = app.player
                 let fraction = player.duration > 0 ? player.position(at: context.date) / player.duration : 0
@@ -135,7 +135,7 @@ struct Scrubber: View {
 
     var body: some View {
         let player = app.player
-        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+        TimelineView(.animation(minimumInterval: 0.5, paused: !player.isPlaying)) { context in
             let position = player.position(at: context.date)
             let fraction = dragFraction ?? (player.duration > 0 ? position / player.duration : 0)
             VStack(spacing: 6) {
@@ -238,14 +238,8 @@ struct NowPlayingView: View {
                     .shadow(color: .black.opacity(0.6), radius: 24, y: 10)
 
                 VStack(spacing: 6) {
-                    HStack(spacing: 8) {
-                        Text(track.title)
-                            .font(.system(size: 24, weight: .bold))
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                            .textSelection(.enabled)
-                        if player.isAd { AdBadge() }
-                    }
+                    title(track, size: 24, spacing: 8)
+                        .multilineTextAlignment(.center)
                     byline(track, size: 15, lineLimit: 2)
                         .multilineTextAlignment(.center)
                 }
@@ -271,13 +265,7 @@ struct NowPlayingView: View {
                         .frame(width: 64, height: 64)
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                     VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(track.title)
-                                .font(.system(size: 17, weight: .bold))
-                                .lineLimit(2)
-                                .textSelection(.enabled)
-                            if player.isAd { AdBadge() }
-                        }
+                        title(track, size: 17, spacing: 6)
                         byline(track, size: 13, lineLimit: 1)
                     }
                     .frame(minHeight: 64)
@@ -298,6 +286,14 @@ struct NowPlayingView: View {
                         .frame(minWidth: 110, maxWidth: 200)
                 }
             }
+        }
+    }
+
+    /// The title, selectable, with the Ad badge beside it while an ad plays.
+    private func title(_ track: PlayerService.Track, size: CGFloat, spacing: CGFloat) -> some View {
+        HStack(spacing: spacing) {
+            Text(track.title).font(.system(size: size, weight: .bold)).lineLimit(2).textSelection(.enabled)
+            if app.player.isAd { AdBadge() }
         }
     }
 
@@ -463,7 +459,13 @@ struct LyricsPane: View {
             switch player.lyricsState {
             case .loaded:
                 if let lyrics = player.lyrics {
-                    if lyrics.isTimed { TimedLyrics(lyrics: lyrics) } else { PlainLyrics(lyrics: lyrics) }
+                    if lyrics.isTimed {
+                        TimedLyrics(lyrics: lyrics)
+                    } else {
+                        LyricsLines(lyrics: lyrics, spacing: 6) { _, line in
+                            Text(line.text.isEmpty ? " " : line.text).font(.system(size: 16, weight: .medium)).textSelection(.enabled)
+                        }
+                    }
                 }
             case .unavailable:
                 MessageView(systemImage: "text.quote", title: "No lyrics for this song")
@@ -478,17 +480,17 @@ struct LyricsPane: View {
     }
 }
 
-private struct PlainLyrics: View {
+/// Lyrics lines in a scroll view, with where they come from under them. Plain
+/// lyrics are selectable text; timed ones light up and seek (TimedLyrics).
+private struct LyricsLines<Line: View>: View {
     let lyrics: Lyrics
+    let spacing: CGFloat
+    @ViewBuilder let line: (Int, LyricsLine) -> Line
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { _, line in
-                    Text(line.text.isEmpty ? " " : line.text)
-                        .font(.system(size: 16, weight: .medium))
-                        .textSelection(.enabled)
-                }
+            VStack(alignment: .leading, spacing: spacing) {
+                ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, entry in line(index, entry) }
                 if let source = lyrics.source {
                     Text(source).font(.system(size: 11)).foregroundStyle(EncoreTheme.tertiary).padding(.top, 12)
                 }
@@ -506,24 +508,15 @@ private struct TimedLyrics: View {
     var body: some View {
         let player = app.player
         ScrollViewReader { reader in
-            TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            TimelineView(.animation(minimumInterval: 0.25, paused: !player.isPlaying)) { context in
                 let nowMs = Int(player.position(at: context.date) * 1000)
                 let current = lyrics.lines.lastIndex { ($0.startMs ?? .max) <= nowMs }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
-                            Text(line.text.isEmpty ? "♪" : line.text)
-                                .font(.system(size: 20, weight: .bold))
-                                .foregroundStyle(index == current ? Color.white : EncoreTheme.tertiary)
-                                .id(index)
-                                .onTapGesture { if let start = line.startMs { player.seek(to: Double(start) / 1000) } }
-                        }
-                        if let source = lyrics.source {
-                            Text(source).font(.system(size: 11)).foregroundStyle(EncoreTheme.tertiary).padding(.top, 12)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
+                LyricsLines(lyrics: lyrics, spacing: 10) { index, line in
+                    Text(line.text.isEmpty ? "♪" : line.text)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(index == current ? Color.white : EncoreTheme.tertiary)
+                        .id(index)
+                        .onTapGesture { if let start = line.startMs { player.seek(to: Double(start) / 1000) } }
                 }
                 .onChange(of: current) { _, line in
                     if let line { withAnimation(.easeOut(duration: 0.3)) { reader.scrollTo(line, anchor: .center) } }

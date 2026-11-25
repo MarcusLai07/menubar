@@ -154,12 +154,9 @@ final class PlayerService {
     /// changed the page) does Encore ask the API, whose radio order may differ.
     private func refreshUpNext(videoId: String, changedList: Bool) {
         // Moving within the same queue only moves the highlight until the page's update arrives.
-        if !changedList, let queue = upNext?.queue, queue.contains(where: { $0.videoId == videoId }) {
-            upNext?.queue = queue.map { item in
-                QueueItem(id: item.id, videoId: item.videoId, title: item.title, byline: item.byline,
-                          duration: item.duration, thumbnail: item.thumbnail,
-                          isSelected: item.videoId == videoId, endpoint: item.endpoint)
-            }
+        if !changedList, var queue = upNext?.queue, queue.contains(where: { $0.videoId == videoId }) {
+            for index in queue.indices { queue[index].isSelected = queue[index].videoId == videoId }
+            upNext?.queue = queue
             return
         }
         upNextTask?.cancel()
@@ -190,10 +187,10 @@ final class PlayerService {
         upNext?.continuation = nil
         guard let more = try? await client.next(continuation: token) else { return }
         let start = upNext?.queue.count ?? 0
-        let added = more.queue.enumerated().map { offset, item in
-            QueueItem(id: "\(item.videoId)#\(start + offset)", videoId: item.videoId, title: item.title,
-                      byline: item.byline, duration: item.duration, thumbnail: item.thumbnail,
-                      isSelected: item.videoId == track?.videoId, endpoint: item.endpoint)
+        var added = more.queue
+        for index in added.indices {
+            added[index].id = "\(added[index].videoId)#\(start + index)"
+            added[index].isSelected = added[index].videoId == track?.videoId
         }
         upNext?.queue += added
         upNext?.continuation = more.continuation

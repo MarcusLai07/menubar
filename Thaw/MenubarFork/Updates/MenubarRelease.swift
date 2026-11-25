@@ -68,28 +68,31 @@ nonisolated struct MenubarRelease: Codable, Equatable, Sendable {
         let name: String
         /// The API address, which downloads the file with a token, so it also works for a private repository.
         let url: URL
-        let size: Int
         /// "sha256:…", once GitHub has worked it out.
         let digest: String?
     }
 
     let tagName: String
-    let name: String?
     let body: String?
-    let htmlURL: URL
     let publishedAt: Date?
     let assets: [Asset]
 
     enum CodingKeys: String, CodingKey {
         case tagName = "tag_name"
-        case name, body
-        case htmlURL = "html_url"
+        case body
         case publishedAt = "published_at"
         case assets
     }
 
     var version: MenubarVersion? {
         MenubarVersion(tagName)
+    }
+
+    /// The release notes with their inline Markdown styled, or nil when there are none.
+    var notes: AttributedString? {
+        guard let body = body?.trimmingCharacters(in: .whitespacesAndNewlines), !body.isEmpty else { return nil }
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: body, options: options)) ?? AttributedString(body)
     }
 
     /// The zipped app: Menubar-<version>.zip, or else the only zip there is.

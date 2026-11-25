@@ -7,7 +7,7 @@
 
 import Foundation
 
-/// Parses the `next` response (Up next, plus the Lyrics and Related tabs) and lyrics pages.
+/// Parses the `next` response (Up next, plus the Lyrics tab) and lyrics pages.
 nonisolated enum WatchParser {
     static func next(_ json: EncoreJSON) -> WatchNext {
         var result = WatchNext()
@@ -15,7 +15,6 @@ nonisolated enum WatchParser {
         for tab in tabs {
             let browseId = tab.at("tabRenderer.endpoint.browseEndpoint.browseId").string
             if let browseId, browseId.hasPrefix("MPLY") { result.lyricsBrowseId = browseId }
-            if let browseId, browseId.hasPrefix("MPTR") { result.relatedBrowseId = browseId }
             let panel = tab.at("tabRenderer.content.musicQueueRenderer.content.playlistPanelRenderer")
             if panel.exists { read(panel, into: &result) }
         }

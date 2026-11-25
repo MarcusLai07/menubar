@@ -31,15 +31,8 @@ extension MenubarDesk {
 
     // MARK: Menus
 
-    enum Widget {
-        case serviceStatus
-        case connection
-        case timeline
-        case encore
-    }
-
     /// The entries at the end of every desktop widget's right-click menu.
-    func menuItems(_ widget: Widget) -> [NSMenuItem] {
+    func menuItems(_ widget: DeskWidgetID) -> [NSMenuItem] {
         var items: [NSMenuItem] = []
         let edit = DeskMenu.item(String(localized: "Edit Widgets"), symbol: "rectangle.and.hand.point.up.left") { [weak self] in self?.isMoving.toggle() }
         edit.state = isMoving ? .on : .off
@@ -56,6 +49,7 @@ extension MenubarDesk {
             case .connection: self?.showsConnection = false
             case .timeline: self?.showsTimeline = false
             case .encore: self?.showsEncore = false
+            default: break
             }
         })
         return items

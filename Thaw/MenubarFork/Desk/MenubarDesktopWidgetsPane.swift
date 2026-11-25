@@ -104,7 +104,7 @@ extension DeskWidgetID {
         }
     }
 
-    /// The same symbol and colour as on the map (the Aurora isn't on it).
+    /// Also its symbol and colour on Settings' map.
     var symbol: String {
         switch self {
         case .serviceStatus: "server.rack"

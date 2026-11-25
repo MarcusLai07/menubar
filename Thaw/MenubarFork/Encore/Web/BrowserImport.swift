@@ -30,7 +30,6 @@ enum BrowserImport {
     nonisolated private static let wantedDomains = ["google.com", "youtube.com", "googleapis.com"]
 
     enum ImportError: LocalizedError {
-        case noProfiles
         case keychainDenied
         case keychainMissing
         case databaseUnreadable
@@ -39,7 +38,6 @@ enum BrowserImport {
 
         var errorDescription: String? {
             switch self {
-            case .noProfiles: "No Dia profile with a YouTube sign-in was found."
             case .keychainDenied: "Keychain access was declined, so Encore couldn't read Dia's cookie key."
             case .keychainMissing: "Dia's cookie key isn't in your Keychain."
             case .databaseUnreadable: "Encore couldn't read Dia's cookies."
@@ -151,13 +149,8 @@ enum BrowserImport {
     /// The cookie database inside a profile folder. Newer Chromium keeps it
     /// under `Network/`, older builds directly in the profile.
     private static func cookiesFile(in profile: URL) -> URL? {
-        let fileManager = FileManager.default
-        for candidate in [profile.appendingPathComponent("Network/Cookies"), profile.appendingPathComponent("Cookies")]
-            where fileManager.fileExists(atPath: candidate.path)
-        {
-            return candidate
-        }
-        return nil
+        [profile.appendingPathComponent("Network/Cookies"), profile.appendingPathComponent("Cookies")]
+            .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     /// The display name for each profile folder, from the browser's Local State.
@@ -174,12 +167,9 @@ enum BrowserImport {
         withTemporaryCopy(of: cookies) { copy in
             guard let db = openReadOnly(copy) else { return false }
             defer { sqlite3_close(db) }
-            var statement: OpaquePointer?
             let sql = "SELECT count(*) FROM cookies WHERE name IN ('SAPISID','__Secure-3PAPISID') AND host_key LIKE '%youtube.com';"
-            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return false }
-            defer { sqlite3_finalize(statement) }
-            return sqlite3_step(statement) == SQLITE_ROW && sqlite3_column_int(statement, 0) > 0
-        } ?? false
+            return (scalarInt(db, sql) ?? 0) > 0
+        }
     }
 
     // MARK: - Importing
@@ -226,9 +216,7 @@ enum BrowserImport {
             return data
         case errSecItemNotFound:
             throw ImportError.keychainMissing
-        case errSecUserCanceled, errSecAuthFailed:
-            throw ImportError.keychainDenied
-        default:
+        default: // declined (errSecUserCanceled, errSecAuthFailed), or refused another way
             throw ImportError.keychainDenied
         }
     }

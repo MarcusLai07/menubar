@@ -29,7 +29,7 @@ final class PrivacyLights {
     @ObservationIgnored private var shownAt: MenubarWidgetPosition?
     @ObservationIgnored private var state = PrivacyLightsModel.State(micInUse: false, cameraInUse: false)
     @ObservationIgnored private var listeners = DeviceListeners()
-    @ObservationIgnored private var enabledObserver: NSKeyValueObservation?
+    @ObservationIgnored private var enabledWatch: DefaultsWatch?
     /// The devices listened to, so a device plugged in or out re-registers.
     @ObservationIgnored private var knownDevices: [UInt32] = []
 
@@ -67,9 +67,7 @@ final class PrivacyLights {
     /// Settings process, which this hears.
     func start(widgets: MenubarWidgets) {
         self.widgets = widgets
-        enabledObserver = UserDefaults.standard.observe(\.menubarLightsEnabled) { [weak self] _, _ in
-            Task { @MainActor in self?.applyEnabled() }
-        }
+        enabledWatch = DefaultsWatch([Self.enabledKey]) { [weak self] in self?.applyEnabled() }
         applyEnabled()
     }
 
@@ -339,13 +337,5 @@ private struct DeviceListeners {
     mutating func stop() {
         registrations.forEach { $0() }
         registrations = []
-    }
-}
-
-extension UserDefaults {
-    /// The lights' switch, by key path so a change made in the Settings
-    /// process can be observed. Named after PrivacyLights.enabledKey.
-    @objc dynamic var menubarLightsEnabled: Bool {
-        bool(forKey: PrivacyLights.enabledKey)
     }
 }

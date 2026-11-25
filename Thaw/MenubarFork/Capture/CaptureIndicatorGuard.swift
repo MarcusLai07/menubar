@@ -43,21 +43,7 @@ nonisolated enum CaptureIndicatorGuard {
     static func showsIndicator(_ image: CGImage) -> Bool {
         let width = image.width
         let height = image.height
-        guard width > 2, height > 0,
-              let context = CGContext(
-                  data: nil,
-                  width: width,
-                  height: height,
-                  bitsPerComponent: 8,
-                  bytesPerRow: width * 4,
-                  space: CGColorSpaceCreateDeviceRGB(),
-                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              )
-        else {
-            return false
-        }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        guard let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return false }
+        guard let context = rgbaContext(image), let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return false }
         var solid = 0
         var pill = 0
         var pillAtEdge = 0
@@ -74,6 +60,26 @@ nonisolated enum CaptureIndicatorGuard {
             }
         }
         return pill >= minimumPixels && Double(pill) >= Double(solid) * minimumShare && pillAtEdge >= minimumEdgePixels
+    }
+
+    /// A context with image drawn into it as RGBA bytes, four to a pixel, row by
+    /// row, or nil when the image is under three pixels wide or has no height.
+    private static func rgbaContext(_ image: CGImage) -> CGContext? {
+        guard image.width > 2, image.height > 0,
+              let context = CGContext(
+                  data: nil,
+                  width: image.width,
+                  height: image.height,
+                  bitsPerComponent: 8,
+                  bytesPerRow: image.width * 4,
+                  space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              )
+        else {
+            return nil
+        }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context
     }
 
     static func isIndicatorColor(red: Int, green: Int, blue: Int) -> Bool {
@@ -118,21 +124,7 @@ nonisolated enum CaptureIndicatorGuard {
     static func widestInnerGap(_ image: CGImage) -> Int {
         let width = image.width
         let height = image.height
-        guard width > 2, height > 0,
-              let context = CGContext(
-                  data: nil,
-                  width: width,
-                  height: height,
-                  bitsPerComponent: 8,
-                  bytesPerRow: width * 4,
-                  space: CGColorSpaceCreateDeviceRGB(),
-                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              )
-        else {
-            return 0
-        }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        guard let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return 0 }
+        guard let context = rgbaContext(image), let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return 0 }
         let inked = (0 ..< width).map { column in
             (0 ..< height).contains { data[($0 * width + column) * 4 + 3] > 12 }
         }
@@ -231,8 +223,7 @@ enum EarlierBuildPictures {
                 return key // pieces of two icons, whichever build took it
             }
             guard capture.isFromEarlierBuild else { return nil }
-            let isCut = MenuBarItemImageCache.isClippedAtLeadingEdge(capture) || MenuBarItemImageCache.isClippedAtTrailingEdge(capture)
-            return isCut ? key : nil
+            return CaptureIndicatorGuard.runsIntoASide(capture) ? key : nil
         }
     }
 }

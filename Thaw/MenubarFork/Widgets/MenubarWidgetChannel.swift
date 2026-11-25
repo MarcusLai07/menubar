@@ -176,14 +176,6 @@ nonisolated enum MenubarWidgetKind: String, CaseIterable, Identifiable {
         case .visualizer: "Visualizer"
         }
     }
-
-    var symbol: String {
-        switch self {
-        case .workspaces: "rectangle.3.group"
-        case .lights: "record.circle"
-        case .visualizer: "waveform"
-        }
-    }
 }
 
 /// Names, bundles and files shared with the widget helpers. Must match the helper's copy.

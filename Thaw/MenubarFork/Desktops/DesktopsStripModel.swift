@@ -94,7 +94,7 @@ nonisolated enum DesktopsStripModel {
     /// A click anywhere on a desktop's tile, icons included, switches to that
     /// desktop; a single window is picked from the right-click menu instead.
     /// A full-screen space has no desktop number, so its tile brings its app forward.
-    static func action(forTile id: String, icon _: Int?, in desktops: [MacDesktop]) -> Action {
+    static func action(forTile id: String, in desktops: [MacDesktop]) -> Action {
         guard let desktop = desktops.first(where: { tileID(for: $0) == id }) else {
             return .none
         }

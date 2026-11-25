@@ -28,7 +28,7 @@ final class MenubarStatusIcon {
     private var animation: Timer?
     private var lit: Set<Wedge> = []
     private var showFrame: ((NSImage) -> Void)?
-    private var observers: [NSKeyValueObservation] = []
+    private var watch: DefaultsWatch?
 
     /// The icon for the hiding state, or nil while Thaw's own icon should show (in tests).
     ///
@@ -36,7 +36,7 @@ final class MenubarStatusIcon {
     func image(revealed: Bool, showFrame: @escaping (NSImage) -> Void) -> NSImage? {
         guard !TestHosting.isActive(environment: ProcessInfo.processInfo.environment) else { return nil }
         self.showFrame = showFrame
-        if observers.isEmpty {
+        if watch == nil {
             observeFeatures()
             lit = Self.litWedges()
         }
@@ -66,25 +66,15 @@ final class MenubarStatusIcon {
 
     /// Settings can change in the Settings process, so the stored values are watched.
     private func observeFeatures() {
-        observers = [
-            observe(\.menubarVisualizerEnabled),
-            observe(\.menubarVisualizerDesktop),
-            observe(\.menubarVisualizerAway),
-            observe(\.menubarVisualizerLockScreen),
-            observe(\.menubarVisualizerAuroraDesktop),
-            observe(\.menubarDeskEncore),
-        ]
-    }
-
-    private func observe(_ keyPath: KeyPath<UserDefaults, some Any>) -> NSKeyValueObservation {
-        UserDefaults.standard.observe(keyPath) { [weak self] _, _ in
-            Task { @MainActor in
-                guard let self else { return }
-                let lit = Self.litWedges()
-                guard lit != self.lit else { return }
-                self.lit = lit
-                self.redraw()
-            }
+        watch = DefaultsWatch([
+            MenubarVisualizer.enabledKey, MenubarVisualizer.desktopKey, MenubarVisualizer.awayKey,
+            MenubarVisualizer.lockScreenKey, MenubarVisualizer.auroraDesktopKey, MenubarDesk.encoreKey,
+        ]) { [weak self] in
+            guard let self else { return }
+            let lit = Self.litWedges()
+            guard lit != self.lit else { return }
+            self.lit = lit
+            redraw()
         }
     }
 

@@ -50,26 +50,13 @@ nonisolated enum SearchParser {
                 guard !shelf.items.isEmpty else { continue }
                 // Bare rows arrive one wrapper each; keep them together as one list.
                 if shelf.title == nil, let last = page.shelves.last, last.title == nil, last.style == .list, shelf.style == .list {
-                    page.shelves[page.shelves.count - 1].items += reindexed(shelf.items, from: last.items.count)
+                    page.shelves[page.shelves.count - 1].appendRenumbered(shelf.items)
                 } else {
                     page.shelves.append(shelf)
                 }
             } else if let name = section.rendererName {
                 page.skipped.append(name)
             }
-        }
-    }
-
-    /// Item ids carry their position, so merged lists get fresh ones.
-    private static func reindexed(_ items: [MediaItem], from start: Int) -> [MediaItem] {
-        items.enumerated().map { offset, item in
-            let base = item.id.split(separator: "#").first.map(String.init) ?? item.id
-            return MediaItem(
-                id: "\(base)#\(start + offset)", kind: item.kind, title: item.title, subtitle: item.subtitle,
-                thumbnail: item.thumbnail, open: item.open, play: item.play, videoId: item.videoId,
-                duration: item.duration, trackNumber: item.trackNumber, accent: item.accent,
-                isWide: item.isWide, isExplicit: item.isExplicit
-            )
         }
     }
 

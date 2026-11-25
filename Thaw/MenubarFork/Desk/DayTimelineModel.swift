@@ -67,21 +67,7 @@ nonisolated struct TimelineEvent: Identifiable, Equatable {
     var joinURL: URL?
 }
 
-/// Maps the covered hours onto the strip's height, top to bottom.
-nonisolated struct TimelineScale: Equatable {
-    var start: Date
-    var end: Date
-    /// Where start and end sit, in points from the top of the strip.
-    var top: CGFloat
-    var bottom: CGFloat
-
-    init(start: Date, end: Date, top: CGFloat, bottom: CGFloat) {
-        self.start = start
-        self.end = end
-        self.top = top
-        self.bottom = bottom
-    }
-
+nonisolated extension TimelineScale {
     /// The covered hours of day, in calendar's time zone.
     init(day: Date, hours: TimelineHours, calendar: Calendar, top: CGFloat, bottom: CGFloat) {
         let midnight = calendar.startOfDay(for: day)
@@ -89,6 +75,15 @@ nonisolated struct TimelineScale: Equatable {
         let end = calendar.date(byAdding: .hour, value: hours.hours.upperBound, to: midnight) ?? midnight.addingTimeInterval(86400)
         self.init(start: start, end: end, top: top, bottom: bottom)
     }
+}
+
+/// Maps the covered hours onto the strip's height, top to bottom.
+nonisolated struct TimelineScale: Equatable {
+    var start: Date
+    var end: Date
+    /// Where start and end sit, in points from the top of the strip.
+    var top: CGFloat
+    var bottom: CGFloat
 
     private var span: CGFloat {
         CGFloat(end.timeIntervalSince(start))

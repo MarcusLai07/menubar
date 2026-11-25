@@ -129,14 +129,13 @@ struct CardView: View {
 
 struct PlayOverlayButton: View {
     let action: () -> Void
-    var size: CGFloat = 40
 
     var body: some View {
         Button(action: action) {
             Image(systemName: "play.fill")
-                .font(.system(size: size * 0.42))
+                .font(.system(size: 16.8))
                 .foregroundStyle(.white)
-                .frame(width: size, height: size)
+                .frame(width: 40, height: 40)
                 .background(Circle().fill(.black.opacity(0.6)))
         }
         .buttonStyle(.plain)
@@ -167,15 +166,10 @@ struct RowView: View {
                         .frame(width: 44, height: 44)
                         .clipShape(item.kind == .artist ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 4)))
                 }
-                if isCurrent {
-                    Image(systemName: app.player.isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(showsTrackNumber ? Color.clear : Color.black.opacity(0.55))
-                } else if hovering, item.playEndpoint != nil {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 14))
+                // The speaker on the song playing now, or a play button while hovering a playable row.
+                if isCurrent || (hovering && item.playEndpoint != nil) {
+                    Image(systemName: isCurrent ? (app.player.isPlaying ? "speaker.wave.2.fill" : "speaker.fill") : "play.fill")
+                        .font(.system(size: isCurrent ? 13 : 14))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
                         .background(showsTrackNumber ? Color.clear : Color.black.opacity(0.55))

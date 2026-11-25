@@ -50,9 +50,9 @@ struct MenubarUpdatesCard: View {
                         .buttonStyle(.settingsGlass)
                 }
             }
-            if let notes = state.release?.body?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
+            if let notes = state.release?.notes {
                 DisclosureGroup("What's new", isExpanded: $showsNotes) {
-                    Text(Self.markdown(notes))
+                    Text(notes)
                         .font(.callout)
                         .foregroundStyle(ThawInk.supporting)
                         .textSelection(.enabled)
@@ -152,11 +152,6 @@ struct MenubarUpdatesCard: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
-
-    private static func markdown(_ notes: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: notes, options: options)) ?? AttributedString(notes)
-    }
 }
 
 /// The Privacy pane's network section in the fork: the update check, and
@@ -190,28 +185,13 @@ struct MenubarPrivacyNetworkNote: View {
                 .foregroundStyle(ThawInk.supporting)
         }
         if showsServiceStatus {
-            LabeledContent("Service Status") {
-                Text("On the desktop").foregroundStyle(ThawInk.supporting)
-            }
-            .annotation {
-                Text("Reads the public status page of each service you pick, every five minutes while you can see it, with no cookies or sign-in.")
-            }
+            widget("Service Status", detail: "Reads the public status page of each service you pick, every five minutes while you can see it, with no cookies or sign-in.")
         }
         if showsConnection {
-            LabeledContent("Connection") {
-                Text("On the desktop").foregroundStyle(ThawInk.supporting)
-            }
-            .annotation {
-                Text("Every 30 seconds while you can see it: a ping to your router, a question about apple.com to your DNS server, and a visit to captive.apple.com, the page macOS itself loads to spot Wi-Fi sign-in pages.")
-            }
+            widget("Connection", detail: "Every 30 seconds while you can see it: a ping to your router, a question about apple.com to your DNS server, and a visit to captive.apple.com, the page macOS itself loads to spot Wi-Fi sign-in pages.")
         }
         if encoreGoesOnline {
-            LabeledContent("YouTube Music") {
-                Text(showsEncore ? "On the desktop" : "Hidden, still running").foregroundStyle(ThawInk.supporting)
-            }
-            .annotation {
-                Text("A hidden music.youtube.com page plays the audio and loads what the website loads. Home, search, your library and lyrics come from YouTube Music's web API, and cover art from YouTube's image servers. When you're signed in, these carry your YouTube sign-in. Sign in with Google opens Google's own sign-in page. Switching the player off only hides it; Close YouTube Music, in \(Constants.displayName)'s menu, stops all of this.")
-            }
+            widget("YouTube Music", state: showsEncore ? "On the desktop" : "Hidden, still running", detail: "A hidden music.youtube.com page plays the audio and loads what the website loads. Home, search, your library and lyrics come from YouTube Music's web API, and cover art from YouTube's image servers. When you're signed in, these carry your YouTube sign-in. Sign in with Google opens Google's own sign-in page. Switching the player off only hides it; Close YouTube Music, in \(Constants.displayName)'s menu, stops all of this.")
         }
         if widgetsGoOnline {
             Text("Nothing else goes out. Turn the desktop widgets off in Desktop Widgets.")
@@ -219,6 +199,16 @@ struct MenubarPrivacyNetworkNote: View {
         } else if MenubarUpdateChannel.repository != nil {
             Text("Nothing else goes out.")
                 .foregroundStyle(ThawInk.supporting)
+        }
+    }
+
+    /// A desktop widget that goes online while it's on: its state, and what it sends.
+    private func widget(_ title: LocalizedStringKey, state: LocalizedStringKey = "On the desktop", detail: LocalizedStringKey) -> some View {
+        LabeledContent(title) {
+            Text(state).foregroundStyle(ThawInk.supporting)
+        }
+        .annotation {
+            Text(detail)
         }
     }
 }

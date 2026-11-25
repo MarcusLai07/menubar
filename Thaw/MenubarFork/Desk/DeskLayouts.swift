@@ -107,7 +107,7 @@ final class DeskLayouts {
     private let visualizer: Visualizer
     /// The set of displays the widgets' settings are now for.
     private(set) var displays: String?
-    private var observers: [NSKeyValueObservation] = []
+    private var watch: DefaultsWatch?
 
     init(defaults: UserDefaults = .standard, visualizer: Visualizer = .helper) {
         self.defaults = defaults
@@ -120,17 +120,7 @@ final class DeskLayouts {
         displays = defaults.string(forKey: DeskLayout.displaysKey)
         displaysChanged(to: current)
         save()
-        observers = [
-            observe(\.menubarDeskPlaceServiceStatus),
-            observe(\.menubarDeskPlaceConnection),
-            observe(\.menubarDeskPlaceEncore),
-            observe(\.menubarDeskSizeServiceStatus),
-            observe(\.menubarDeskSizeConnection),
-            observe(\.menubarDeskEncoreSize),
-            observe(\.menubarDeskTimelineDisplay),
-            observe(\.menubarDeskTimelineEdge),
-            observe(\.menubarDeskTimelineWidth),
-        ]
+        watch = DefaultsWatch(DeskLayout.keys, in: defaults) { [weak self] in self?.save() }
     }
 
     /// Keeps the layout of the displays before, and brings back the one for
@@ -172,11 +162,5 @@ final class DeskLayouts {
 
     var layouts: [String: [String: Any]] {
         defaults.dictionary(forKey: DeskLayout.layoutsKey) as? [String: [String: Any]] ?? [:]
-    }
-
-    private func observe(_ keyPath: KeyPath<UserDefaults, some Any>) -> NSKeyValueObservation {
-        defaults.observe(keyPath) { [weak self] _, _ in
-            Task { @MainActor in self?.save() }
-        }
     }
 }

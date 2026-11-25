@@ -65,7 +65,7 @@ nonisolated struct EncoreLink: Hashable, Sendable {
 
 /// One card, row or button in a shelf.
 nonisolated struct MediaItem: Identifiable, Hashable, Sendable {
-    let id: String
+    var id: String
     let kind: ItemKind
     let title: String
     /// The byline pieces in order, some linked (artist, album).
@@ -92,6 +92,14 @@ nonisolated struct MediaItem: Identifiable, Hashable, Sendable {
         if let open, open.isPlayable { return open }
         return nil
     }
+
+    /// The same item with a new position in its list, for unique ids after merging.
+    func renumbered(_ position: Int) -> MediaItem {
+        let base = id.split(separator: "#").first.map(String.init) ?? id
+        var item = self
+        item.id = "\(base)#\(position)"
+        return item
+    }
 }
 
 nonisolated struct Shelf: Identifiable, Hashable, Sendable {
@@ -106,7 +114,7 @@ nonisolated struct Shelf: Identifiable, Hashable, Sendable {
         case buttons
     }
 
-    let id: String
+    var id: String
     let title: String?
     /// Small text above the title, e.g. your name over "Listen again".
     var strapline: String?
@@ -118,6 +126,12 @@ nonisolated struct Shelf: Identifiable, Hashable, Sendable {
     var more: Endpoint?
     /// The "Play all" button.
     var playAll: Endpoint?
+
+    /// Adds rows to the end, renumbered so every id in the list stays unique.
+    mutating func appendRenumbered(_ added: [MediaItem]) {
+        let start = items.count
+        items += added.enumerated().map { $1.renumbered(start + $0) }
+    }
 }
 
 /// A mood chip on top of Home ("Energize", "Relax"…) or a search filter.
@@ -179,24 +193,23 @@ nonisolated enum Suggestion: Hashable, Sendable {
 }
 
 nonisolated struct QueueItem: Identifiable, Hashable, Sendable {
-    let id: String
+    var id: String
     let videoId: String
     let title: String
     let byline: [EncoreLink]
     let duration: String?
     let thumbnail: URL?
-    let isSelected: Bool
+    var isSelected: Bool
     let endpoint: Endpoint?
 
     var bylineText: String { byline.map(\.text).joined() }
 }
 
-/// The `next` response: Up next plus the ids of the Lyrics and Related tabs.
+/// The `next` response: Up next plus the id of the Lyrics tab.
 nonisolated struct WatchNext: Sendable {
     var queue: [QueueItem] = []
     var playlistId: String?
     var lyricsBrowseId: String?
-    var relatedBrowseId: String?
     var continuation: String?
 }
 

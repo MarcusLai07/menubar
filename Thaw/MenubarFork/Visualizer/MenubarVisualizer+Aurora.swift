@@ -22,99 +22,42 @@ extension MenubarVisualizer {
 
     /// The Aurora fills the screen when the Mac sits untouched while something plays.
     var isAwayScreenOn: Bool {
-        get {
-            access(keyPath: \.isAwayScreenOn)
-            return UserDefaults.standard.bool(forKey: Self.awayKey)
-        }
-        set {
-            withMutation(keyPath: \.isAwayScreenOn) {
-                UserDefaults.standard.set(newValue, forKey: Self.awayKey)
-            }
-            applyState()
-        }
+        get { bool(Self.awayKey, \.isAwayScreenOn) }
+        set { set(newValue, Self.awayKey, \.isAwayScreenOn) }
     }
 
     /// How long the Mac sits untouched first, one of awayMinuteChoices.
     var awayMinutes: Int {
-        get {
-            access(keyPath: \.awayMinutes)
-            return MenubarVisualizerModel.awayMinutes(stored: UserDefaults.standard.integer(forKey: Self.awayMinutesKey))
-        }
-        set {
-            withMutation(keyPath: \.awayMinutes) {
-                UserDefaults.standard.set(newValue, forKey: Self.awayMinutesKey)
-            }
-            applyState()
-        }
+        get { observed(\.awayMinutes) { MenubarVisualizerModel.awayMinutes(stored: UserDefaults.standard.integer(forKey: Self.awayMinutesKey)) } }
+        set { set(newValue, Self.awayMinutesKey, \.awayMinutes) }
     }
 
     /// The Aurora on the lock screen.
     var isOnLockScreen: Bool {
-        get {
-            access(keyPath: \.isOnLockScreen)
-            return UserDefaults.standard.bool(forKey: Self.lockScreenKey)
-        }
-        set {
-            withMutation(keyPath: \.isOnLockScreen) {
-                UserDefaults.standard.set(newValue, forKey: Self.lockScreenKey)
-            }
-            applyState()
-        }
+        get { bool(Self.lockScreenKey, \.isOnLockScreen) }
+        set { set(newValue, Self.lockScreenKey, \.isOnLockScreen) }
     }
 
     /// The Aurora behind the windows.
     var isAuroraOnDesktop: Bool {
-        get {
-            access(keyPath: \.isAuroraOnDesktop)
-            return UserDefaults.standard.bool(forKey: Self.auroraDesktopKey)
-        }
-        set {
-            withMutation(keyPath: \.isAuroraOnDesktop) {
-                UserDefaults.standard.set(newValue, forKey: Self.auroraDesktopKey)
-            }
-            applyState()
-        }
+        get { bool(Self.auroraDesktopKey, \.isAuroraOnDesktop) }
+        set { set(newValue, Self.auroraDesktopKey, \.isAuroraOnDesktop) }
     }
 
     /// The displays the Aurora fills, chosen in its section or on the map;
     /// empty for the main one.
     var auroraDisplays: [String] {
         get {
-            access(keyPath: \.auroraDisplays)
-            return MenubarAuroraDisplays.read(
-                list: UserDefaults.standard.string(forKey: Self.auroraDisplaysKey),
-                legacy: UserDefaults.standard.string(forKey: Self.legacyAuroraDisplayKey)
-            )
+            observed(\.auroraDisplays) {
+                MenubarAuroraDisplays.read(
+                    list: UserDefaults.standard.string(forKey: Self.auroraDisplaysKey),
+                    legacy: UserDefaults.standard.string(forKey: Self.legacyAuroraDisplayKey)
+                )
+            }
         }
         set {
-            withMutation(keyPath: \.auroraDisplays) {
-                UserDefaults.standard.set(MenubarAuroraDisplays.string(newValue), forKey: Self.auroraDisplaysKey)
-                UserDefaults.standard.removeObject(forKey: Self.legacyAuroraDisplayKey)
-            }
-            applyState()
+            UserDefaults.standard.removeObject(forKey: Self.legacyAuroraDisplayKey)
+            set(MenubarAuroraDisplays.string(newValue), Self.auroraDisplaysKey, \.auroraDisplays)
         }
-    }
-}
-
-extension UserDefaults {
-    // By key path, so changes made in the Settings process can be observed.
-    @objc dynamic var menubarVisualizerAway: Bool {
-        bool(forKey: MenubarVisualizer.awayKey)
-    }
-
-    @objc dynamic var menubarVisualizerAwayMinutes: Int {
-        integer(forKey: MenubarVisualizer.awayMinutesKey)
-    }
-
-    @objc dynamic var menubarVisualizerLockScreen: Bool {
-        bool(forKey: MenubarVisualizer.lockScreenKey)
-    }
-
-    @objc dynamic var menubarVisualizerAuroraDesktop: Bool {
-        bool(forKey: MenubarVisualizer.auroraDesktopKey)
-    }
-
-    @objc dynamic var menubarVisualizerAuroraDisplays: String? {
-        string(forKey: MenubarVisualizer.auroraDisplaysKey)
     }
 }

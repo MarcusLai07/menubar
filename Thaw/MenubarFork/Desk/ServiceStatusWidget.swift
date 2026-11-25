@@ -38,11 +38,8 @@ final class ServiceStatusWidget {
     private let board = ServiceStatusBoard()
     private let look: DeskLook
     private let menu: () -> [NSMenuItem]
-    private var panel: DeskPanel?
-    private var task: Task<Void, Never>?
-    private var lastCheck: ContinuousClock.Instant?
-    /// The saved place the card was last put at, or saved from a drag.
-    private var placedFrom: String?
+    private let card = DeskCardHost(.serviceStatus)
+    private lazy var poller = DeskPoller(every: Self.interval) { [weak self] in await self?.check() }
     /// No cookies, cache or saved credentials: only the public pages.
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -73,108 +70,49 @@ final class ServiceStatusWidget {
         let changed = services.map(\.id) != board.rows.map(\.id)
         board.rows = services.map { old[$0.id] ?? ServiceStatusBoard.Row(service: $0) }
         let size = Self.size(rows: services.count)
-        if let panel {
+        if let panel = card.panel {
             // A taller or shorter card keeps its top-left corner at its place.
             place(force: panel.frame.size != size)
         } else {
-            makePanel(size: size)
+            let host = DeskHostingView(rootView: ServiceStatusView(board: board, look: look))
+            let own = { [weak self] in [DeskMenu.item(String(localized: "Check Now"), symbol: "arrow.clockwise") { self?.checkNow() }] }
+            let panel = card.makePanel(host, size: size, own: own, shared: menu)
+            panel.onVisibilityChange = { [weak self] _ in self?.restart() }
         }
-        panel?.setMoving(isMoving)
-        if changed {
-            lastCheck = nil
-            restart()
-        }
-    }
-
-    func setMoving(_ moving: Bool) {
-        panel?.setMoving(moving)
+        card.panel?.setMoving(isMoving)
+        if changed { checkNow() }
     }
 
     /// Puts the card at its saved place when that was changed somewhere
     /// else, such as Settings' map, or always with force, as after the
     /// displays change.
     func place(force: Bool) {
-        guard let panel else { return }
-        let stored = UserDefaults.standard.string(forKey: DeskCardKind.serviceStatus.placeKey)
-        guard force || stored != placedFrom else { return }
-        placedFrom = stored
-        let size = Self.size(rows: board.rows.count)
-        panel.setFrame(DeskDisplays.cardFrame(.serviceStatus, size: size))
+        card.place(size: Self.size(rows: board.rows.count), force: force)
     }
 
+    /// Closes the card for good; a closed widget isn't shown again.
     func close() {
-        task?.cancel()
-        task = nil
-        panel?.close()
-        panel = nil
-    }
-
-    private func makePanel(size: CGSize) {
-        placedFrom = UserDefaults.standard.string(forKey: DeskCardKind.serviceStatus.placeKey)
-        let host = DeskHostingView(rootView: ServiceStatusView(board: board, look: look))
-        // Fill the panel instead of pinning it to the content's height, so a drag
-        // on the top or bottom edge resizes the card and its content reflows.
-        host.sizingOptions = []
-        host.contextMenu = { [weak self] in self?.contextMenu() }
-        let panel = DeskPanel(
-            frame: DeskDisplays.cardFrame(.serviceStatus, size: size),
-            isMovable: true,
-            content: host,
-            editEdges: .all,
-            minSize: DeskCardKind.serviceStatus.minSize,
-            maxSize: DeskCardKind.serviceStatus.maxSize
-        )
-        panel.onVisibilityChange = { [weak self] _ in self?.restart() }
-        panel.onMoved = { [weak self] frame in
-            self?.placedFrom = DeskDisplays.saveCard(.serviceStatus, frame: frame)
-        }
-        panel.onResized = { [weak self] frame in
-            DeskDisplays.saveCardSize(.serviceStatus, frame.size)
-            self?.placedFrom = DeskDisplays.saveCard(.serviceStatus, frame: frame)
-        }
-        self.panel = panel
-    }
-
-    private func contextMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.addItem(DeskMenu.item(String(localized: "Check Now"), symbol: "arrow.clockwise") { [weak self] in
-            self?.lastCheck = nil
-            self?.restart()
-        })
-        menu.addItem(.separator())
-        for item in self.menu() {
-            menu.addItem(item)
-        }
-        return menu
+        poller.stop()
+        session.invalidateAndCancel()
+        card.close()
     }
 
     // MARK: Checking
 
-    /// Checks while the card can be seen: at once when the last check is due,
-    /// then every interval. A covered card stops checking.
-    private func restart() {
-        task?.cancel()
-        task = nil
-        guard let panel, panel.isVisible, !board.rows.isEmpty else { return }
-        task = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let wait = self?.timeUntilDue() else { return }
-                if wait > .zero {
-                    try? await Task.sleep(for: wait)
-                }
-                guard !Task.isCancelled else { return }
-                await self?.check()
-            }
-        }
+    /// Whether checks should run: while the card can be seen and has rows.
+    private var isRunning: Bool {
+        card.panel?.isVisible == true && !board.rows.isEmpty
     }
 
-    private func timeUntilDue() -> Duration {
-        guard let lastCheck else { return .zero }
-        return max(.zero, Self.interval - (ContinuousClock.now - lastCheck))
+    private func restart() {
+        poller.restart(running: isRunning)
+    }
+
+    private func checkNow() {
+        poller.checkNow(running: isRunning)
     }
 
     private func check() async {
-        lastCheck = ContinuousClock.now
         let services = board.rows.map(\.service)
         let session = session
         let readings = await withTaskGroup(of: (String, ServiceStatusModel.Reading?).self) { group in

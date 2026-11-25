@@ -190,55 +190,50 @@ struct SegmentBar<Value: Hashable & Identifiable>: View {
     }
 }
 
-struct ExploreView: View {
-    enum Section: String, CaseIterable, Identifiable {
-        case explore = "Explore", releases = "New releases", charts = "Charts", moods = "Moods & genres"
-        var id: String { rawValue }
-        var endpoint: Endpoint {
-            switch self {
-            case .explore: .browse("FEmusic_explore")
-            case .releases: .browse("FEmusic_new_releases")
-            case .charts: .browse("FEmusic_charts")
-            case .moods: .browse("FEmusic_moods_and_genres")
-            }
-        }
+/// Browse pages under a row of segments, as on Explore and in the library.
+struct SegmentedBrowse: View {
+    /// One segment: its title, which is also its id, and the browse id of its page.
+    struct Section: Hashable, Identifiable {
+        let id: String
+        let browseId: String
     }
 
-    @State private var section: Section = .explore
+    let sections: [Section]
+    @Binding var selection: Section
 
     var body: some View {
         VStack(spacing: 0) {
-            SegmentBar(values: Section.allCases, title: \.rawValue, selection: $section)
-            BrowseScreen(endpoint: section.endpoint)
+            SegmentBar(values: sections, title: \.id, selection: $selection)
+            BrowseScreen(endpoint: .browse(selection.browseId))
         }
+    }
+}
+
+struct ExploreView: View {
+    private static let sections: [SegmentedBrowse.Section] = [
+        .init(id: "Explore", browseId: "FEmusic_explore"), .init(id: "New releases", browseId: "FEmusic_new_releases"),
+        .init(id: "Charts", browseId: "FEmusic_charts"), .init(id: "Moods & genres", browseId: "FEmusic_moods_and_genres"),
+    ]
+    @State private var section = ExploreView.sections[0]
+
+    var body: some View {
+        SegmentedBrowse(sections: Self.sections, selection: $section)
     }
 }
 
 struct LibraryView: View {
     @Environment(EncoreModel.self) private var app
 
-    enum Section: String, CaseIterable, Identifiable {
-        case playlists = "Playlists", songs = "Songs", albums = "Albums", artists = "Artists", history = "History"
-        var id: String { rawValue }
-        var endpoint: Endpoint {
-            switch self {
-            case .playlists: .browse("FEmusic_liked_playlists")
-            case .songs: .browse("FEmusic_liked_videos")
-            case .albums: .browse("FEmusic_liked_albums")
-            case .artists: .browse("FEmusic_library_corpus_track_artists")
-            case .history: .browse("FEmusic_history")
-            }
-        }
-    }
-
-    @State private var section: Section = .playlists
+    private static let sections: [SegmentedBrowse.Section] = [
+        .init(id: "Playlists", browseId: "FEmusic_liked_playlists"), .init(id: "Songs", browseId: "FEmusic_liked_videos"),
+        .init(id: "Albums", browseId: "FEmusic_liked_albums"), .init(id: "Artists", browseId: "FEmusic_library_corpus_track_artists"),
+        .init(id: "History", browseId: "FEmusic_history"),
+    ]
+    @State private var section = LibraryView.sections[0]
 
     var body: some View {
         if app.session.state == .signedIn {
-            VStack(spacing: 0) {
-                SegmentBar(values: Section.allCases, title: \.rawValue, selection: $section)
-                BrowseScreen(endpoint: section.endpoint)
-            }
+            SegmentedBrowse(sections: Self.sections, selection: $section)
         } else {
             MessageView(systemImage: "music.note.list", title: "Your library",
                         detail: "Sign in to see your playlists, Liked Music, albums and artists.",

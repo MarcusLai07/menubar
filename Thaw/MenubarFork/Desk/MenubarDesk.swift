@@ -46,7 +46,7 @@ final class MenubarDesk {
     @ObservationIgnored private var editBar: DeskEditBar?
     /// Menubar fork: a layout of the widgets for each set of displays.
     @ObservationIgnored private let layouts = DeskLayouts()
-    @ObservationIgnored private var observers: [NSKeyValueObservation] = []
+    @ObservationIgnored private var watch: DefaultsWatch?
     @ObservationIgnored private var screenObserver: (any NSObjectProtocol)?
     @ObservationIgnored private(set) weak var appState: AppState?
 
@@ -174,32 +174,14 @@ final class MenubarDesk {
         self.appState = appState
         layouts.start(displays: DeskDisplays.current())
         editBar = DeskEditBar(look: look) { [weak self] in self?.isMoving = false }
-        observers = [
-            observe(\.menubarDeskServiceStatus),
-            observe(\.menubarDeskServices),
-            observe(\.menubarDeskConnection),
-            observe(\.menubarDeskEncore),
-            observe(\.menubarDeskPlaceEncore),
-            observe(\.menubarDeskTimeline),
-            observe(\.menubarDeskTimelineEdge),
-            observe(\.menubarDeskTimelineDisplay),
-            observe(\.menubarDeskPlaceServiceStatus),
-            observe(\.menubarDeskPlaceConnection),
-            observe(\.menubarDeskTimelineHours),
-            observe(\.menubarDeskTimelineWidth),
-            observe(\.menubarDeskTimelineTitles),
-            observe(\.menubarDeskTimelineHiddenCalendars),
-            observe(\.menubarVisualizerMoving),
-            observe(\.menubarThemeWidgetColors),
-            observe(\.menubarDeskLookServiceStatus),
-            observe(\.menubarDeskLookConnection),
-            observe(\.menubarDeskLookTimeline),
-            observe(\.menubarDeskLookEncore),
-            // Settings resets a size by removing it.
-            observe(\.menubarDeskSizeServiceStatus),
-            observe(\.menubarDeskSizeConnection),
-            observe(\.menubarDeskEncoreSize),
-        ]
+        // Each card's place and size (Settings resets a size by removing it), and each look.
+        let cards = DeskCardKind.allCases.flatMap { [$0.placeKey, $0.sizeKey] }
+        let looks = [DeskWidgetID.serviceStatus, .connection, .timeline, .encore].map(\.lookKey)
+        watch = DefaultsWatch([
+            Self.serviceStatusKey, Self.servicesKey, Self.connectionKey, Self.encoreKey, Self.timelineKey,
+            Self.timelineEdgeKey, Self.timelineDisplayKey, Self.timelineHoursKey, Self.timelineWidthKey,
+            Self.timelineTitlesKey, Self.timelineHiddenCalendarsKey, MenubarVisualizer.movingKey, MenubarThemes.widgetColorsKey,
+        ] + cards + looks) { [weak self] in self?.apply() }
         // A display plugged in, unplugged or rearranged: the layout for these
         // displays comes back, and every widget goes back to its place.
         screenObserver = NotificationCenter.default.addObserver(
@@ -214,12 +196,6 @@ final class MenubarDesk {
             }
         }
         apply()
-    }
-
-    private func observe(_ keyPath: KeyPath<UserDefaults, some Any>) -> NSKeyValueObservation {
-        UserDefaults.standard.observe(keyPath) { [weak self] _, _ in
-            Task { @MainActor in self?.apply() }
-        }
     }
 
     /// Shows each widget that's on with the current settings and closes the rest.

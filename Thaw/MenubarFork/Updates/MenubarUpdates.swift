@@ -222,7 +222,7 @@ enum MenubarUpdatesAlert {
         let version = release.version?.description ?? release.tagName
         alert.messageText = String(localized: "Menubar \(version) is available")
         alert.informativeText = String(localized: "You have \(MenubarUpdateChannel.currentVersion?.description ?? "?"). Installing moves this copy to the Trash and restarts Menubar.")
-        if let notes = release.body?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
+        if let notes = release.notes {
             alert.accessoryView = notesView(notes)
         }
         alert.addButton(withTitle: String(localized: "Install and Restart"))
@@ -245,8 +245,8 @@ enum MenubarUpdatesAlert {
         alert.runModal()
     }
 
-    /// The release notes, as Markdown, in a small scrolling box.
-    private static func notesView(_ notes: String) -> NSView {
+    /// The styled release notes in a small scrolling box.
+    private static func notesView(_ notes: AttributedString) -> NSView {
         let scroll = NSTextView.scrollableTextView()
         scroll.frame = NSRect(x: 0, y: 0, width: 380, height: 160)
         scroll.borderType = .bezelBorder
@@ -254,10 +254,7 @@ enum MenubarUpdatesAlert {
             text.isEditable = false
             text.drawsBackground = false
             text.textContainerInset = NSSize(width: 4, height: 6)
-            let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-            let styled = (try? AttributedString(markdown: notes, options: options)).map { NSAttributedString($0) }
-                ?? NSAttributedString(string: notes)
-            let body = NSMutableAttributedString(attributedString: styled)
+            let body = NSMutableAttributedString(attributedString: NSAttributedString(notes))
             body.addAttributes(
                 [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.labelColor],
                 range: NSRange(location: 0, length: body.length)

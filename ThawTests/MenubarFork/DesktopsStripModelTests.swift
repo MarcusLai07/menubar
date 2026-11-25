@@ -64,10 +64,10 @@ struct DesktopsStripModelTests {
     @Test("A click anywhere on a desktop's tile switches to it; a full-screen tile brings its app forward")
     func actions() {
         let desktops = sample()
-        #expect(DesktopsStripModel.action(forTile: "2", icon: nil, in: desktops) == .switchTo(desktop: 2))
-        #expect(DesktopsStripModel.action(forTile: "1", icon: 1, in: desktops) == .switchTo(desktop: 1), "Icons switch too")
-        #expect(DesktopsStripModel.action(forTile: "fullscreen:7", icon: nil, in: desktops) == .activate(bundleIdentifier: "com.video"))
-        #expect(DesktopsStripModel.action(forTile: "missing", icon: nil, in: desktops) == .none)
+        #expect(DesktopsStripModel.action(forTile: "2", in: desktops) == .switchTo(desktop: 2))
+        #expect(DesktopsStripModel.action(forTile: "1", in: desktops) == .switchTo(desktop: 1), "Icons switch too")
+        #expect(DesktopsStripModel.action(forTile: "fullscreen:7", in: desktops) == .activate(bundleIdentifier: "com.video"))
+        #expect(DesktopsStripModel.action(forTile: "missing", in: desktops) == .none)
     }
 
     @Test("The menu lists windows by desktop and offers the shortcuts only while some are off")

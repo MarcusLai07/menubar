@@ -34,14 +34,11 @@ final class ConnectionCheckWidget {
     private let board = ConnectionBoard()
     private let look: DeskLook
     private let menu: () -> [NSMenuItem]
-    private var panel: DeskPanel?
-    private var task: Task<Void, Never>?
+    private let card = DeskCardHost(.connection)
+    private lazy var poller = DeskPoller(every: ConnectionCheckModel.interval) { [weak self] in await self?.check() }
     private var pathMonitor: NWPathMonitor?
-    private var lastCheck: ContinuousClock.Instant?
     /// The monitor reports the network it starts on; only later changes count.
     private var sawFirstPath = false
-    /// The saved place the card was last put at, or saved from a drag.
-    private var placedFrom: String?
 
     init(look: DeskLook, menu: @escaping () -> [NSMenuItem]) {
         self.look = look
@@ -49,66 +46,31 @@ final class ConnectionCheckWidget {
     }
 
     func show(isMoving: Bool) {
-        if panel == nil {
-            makePanel()
+        if card.panel == nil {
+            let view = ConnectionCheckView(board: board, look: look) { [weak self] in self?.checkNow() }
+            let panel = card.makePanel(DeskHostingView(rootView: view), size: Self.size, own: { [weak self] in self?.menuEntries() ?? [] }, shared: menu)
+            panel.onVisibilityChange = { [weak self] _ in self?.restart() }
+            restart()
             watchNetwork()
         } else {
             // A size reset in Settings puts it back at its place at the new size.
-            place(force: panel?.frame.size != Self.size)
+            place(force: card.panel?.frame.size != Self.size)
         }
-        panel?.setMoving(isMoving)
-    }
-
-    func setMoving(_ moving: Bool) {
-        panel?.setMoving(moving)
+        card.panel?.setMoving(isMoving)
     }
 
     /// Puts the card at its saved place when that was changed somewhere
     /// else, such as Settings' map, or always with force, as after the
     /// displays change.
     func place(force: Bool) {
-        guard let panel else { return }
-        let stored = UserDefaults.standard.string(forKey: DeskCardKind.connection.placeKey)
-        guard force || stored != placedFrom else { return }
-        placedFrom = stored
-        panel.setFrame(DeskDisplays.cardFrame(.connection, size: Self.size))
+        card.place(size: Self.size, force: force)
     }
 
     func close() {
-        task?.cancel()
-        task = nil
+        poller.stop()
         pathMonitor?.cancel()
         pathMonitor = nil
-        panel?.close()
-        panel = nil
-    }
-
-    private func makePanel() {
-        placedFrom = UserDefaults.standard.string(forKey: DeskCardKind.connection.placeKey)
-        let view = ConnectionCheckView(board: board, look: look) { [weak self] in self?.checkNow() }
-        let host = DeskHostingView(rootView: view)
-        // Fill the panel instead of pinning it to the content's height, so a drag
-        // on the top or bottom edge resizes the card and its content reflows.
-        host.sizingOptions = []
-        host.contextMenu = { [weak self] in self?.contextMenu() }
-        let panel = DeskPanel(
-            frame: DeskDisplays.cardFrame(.connection, size: Self.size),
-            isMovable: true,
-            content: host,
-            editEdges: .all,
-            minSize: DeskCardKind.connection.minSize,
-            maxSize: DeskCardKind.connection.maxSize
-        )
-        panel.onVisibilityChange = { [weak self] _ in self?.restart() }
-        panel.onMoved = { [weak self] frame in
-            self?.placedFrom = DeskDisplays.saveCard(.connection, frame: frame)
-        }
-        panel.onResized = { [weak self] frame in
-            DeskDisplays.saveCardSize(.connection, frame.size)
-            self?.placedFrom = DeskDisplays.saveCard(.connection, frame: frame)
-        }
-        self.panel = panel
-        restart()
+        card.close()
     }
 
     /// A network change (Wi-Fi to Ethernet, a new network, losing it) checks
@@ -131,52 +93,29 @@ final class ConnectionCheckWidget {
         pathMonitor = monitor
     }
 
-    private func contextMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.addItem(DeskMenu.item(String(localized: "Check Now"), symbol: "arrow.clockwise") { [weak self] in self?.checkNow() })
-        menu.addItem(DeskMenu.item(String(localized: "Network Settings…"), symbol: "network") {
-            if let url = URL(string: "x-apple.systempreferences:com.apple.Network-Settings.extension") {
-                NSWorkspace.shared.open(url)
-            }
-        })
-        menu.addItem(.separator())
-        for item in self.menu() {
-            menu.addItem(item)
-        }
-        return menu
-    }
-
-    private func checkNow() {
-        lastCheck = nil
-        restart()
+    private func menuEntries() -> [NSMenuItem] {
+        [
+            DeskMenu.item(String(localized: "Check Now"), symbol: "arrow.clockwise") { [weak self] in self?.checkNow() },
+            DeskMenu.item(String(localized: "Network Settings…"), symbol: "network") {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.Network-Settings.extension") {
+                    NSWorkspace.shared.open(url)
+                }
+            },
+        ]
     }
 
     // MARK: Checking
 
     /// Checks while the card can be seen; a covered card stops.
     private func restart() {
-        task?.cancel()
-        task = nil
-        guard let panel, panel.isVisible else { return }
-        task = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let wait = self?.timeUntilDue() else { return }
-                if wait > .zero {
-                    try? await Task.sleep(for: wait)
-                }
-                guard !Task.isCancelled else { return }
-                await self?.check()
-            }
-        }
+        poller.restart(running: card.panel?.isVisible == true)
     }
 
-    private func timeUntilDue() -> Duration {
-        guard let lastCheck else { return .zero }
-        return max(.zero, ConnectionCheckModel.interval - (ContinuousClock.now - lastCheck))
+    private func checkNow() {
+        poller.checkNow(running: card.panel?.isVisible == true)
     }
 
     private func check() async {
-        lastCheck = ContinuousClock.now
         board.isChecking = true
         let reading = await ConnectionProbes.read()
         board.isChecking = false

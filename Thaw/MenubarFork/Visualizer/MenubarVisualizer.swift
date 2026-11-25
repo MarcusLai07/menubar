@@ -34,100 +34,67 @@ final class MenubarVisualizer {
 
     @ObservationIgnored private weak var widgets: MenubarWidgets?
     @ObservationIgnored private var isShown = false
-    @ObservationIgnored private var observers: [NSKeyValueObservation] = []
+    @ObservationIgnored private var watch: DefaultsWatch?
 
     /// The bars in the menu bar.
     var isEnabled: Bool {
-        get {
-            access(keyPath: \.isEnabled)
-            return UserDefaults.standard.bool(forKey: Self.enabledKey)
-        }
-        set {
-            withMutation(keyPath: \.isEnabled) {
-                UserDefaults.standard.set(newValue, forKey: Self.enabledKey)
-            }
-            applyState()
-        }
+        get { bool(Self.enabledKey, \.isEnabled) }
+        set { set(newValue, Self.enabledKey, \.isEnabled) }
     }
 
     var style: MenubarVisualizerStyle {
-        get {
-            access(keyPath: \.style)
-            return Self.read(Self.styleKey) ?? .spectrum
-        }
-        set {
-            withMutation(keyPath: \.style) {
-                UserDefaults.standard.set(newValue.rawValue, forKey: Self.styleKey)
-            }
-            applyState()
-        }
+        get { choice(Self.styleKey, \.style, or: .spectrum) }
+        set { set(newValue.rawValue, Self.styleKey, \.style) }
     }
 
     var size: MenubarVisualizerSize {
-        get {
-            access(keyPath: \.size)
-            return Self.read(Self.sizeKey) ?? .compact
-        }
-        set {
-            withMutation(keyPath: \.size) {
-                UserDefaults.standard.set(newValue.rawValue, forKey: Self.sizeKey)
-            }
-            applyState()
-        }
+        get { choice(Self.sizeKey, \.size, or: .compact) }
+        set { set(newValue.rawValue, Self.sizeKey, \.size) }
     }
 
     var colour: MenubarVisualizerColour {
-        get {
-            access(keyPath: \.colour)
-            return Self.read(Self.colourKey) ?? .menuBar
-        }
-        set {
-            withMutation(keyPath: \.colour) {
-                UserDefaults.standard.set(newValue.rawValue, forKey: Self.colourKey)
-            }
-            applyState()
-        }
+        get { choice(Self.colourKey, \.colour, or: .menuBar) }
+        set { set(newValue.rawValue, Self.colourKey, \.colour) }
     }
 
     /// The widgets on the desktop; none until chosen.
     var desktopWidgets: Set<MenubarVisualizerDeskWidget> {
-        get {
-            access(keyPath: \.desktopWidgets)
-            return MenubarVisualizerDeskWidget.set(from: UserDefaults.standard.string(forKey: Self.desktopKey))
-        }
-        set {
-            withMutation(keyPath: \.desktopWidgets) {
-                UserDefaults.standard.set(MenubarVisualizerDeskWidget.string(from: newValue), forKey: Self.desktopKey)
-            }
-            applyState()
-        }
+        get { observed(\.desktopWidgets) { MenubarVisualizerDeskWidget.set(from: UserDefaults.standard.string(forKey: Self.desktopKey)) } }
+        set { set(MenubarVisualizerDeskWidget.string(from: newValue), Self.desktopKey, \.desktopWidgets) }
     }
 
     var desktopColours: MenubarVisualizerDeskColours {
-        get {
-            access(keyPath: \.desktopColours)
-            return Self.read(Self.desktopColoursKey) ?? .violet
-        }
-        set {
-            withMutation(keyPath: \.desktopColours) {
-                UserDefaults.standard.set(newValue.rawValue, forKey: Self.desktopColoursKey)
-            }
-            applyState()
-        }
+        get { choice(Self.desktopColoursKey, \.desktopColours, or: .violet) }
+        set { set(newValue.rawValue, Self.desktopColoursKey, \.desktopColours) }
     }
 
     /// While on, the desktop widgets take the mouse and can be dragged.
     var isMovingDesktopWidgets: Bool {
-        get {
-            access(keyPath: \.isMovingDesktopWidgets)
-            return UserDefaults.standard.bool(forKey: Self.movingKey)
+        get { bool(Self.movingKey, \.isMovingDesktopWidgets) }
+        set { set(newValue, Self.movingKey, \.isMovingDesktopWidgets) }
+    }
+
+    // Every setting reads through these, so views using it redraw when it's
+    // set, and is written through set, which also sends the change on.
+
+    func observed<Value>(_ keyPath: KeyPath<MenubarVisualizer, Value>, _ read: () -> Value) -> Value {
+        access(keyPath: keyPath)
+        return read()
+    }
+
+    func bool(_ key: String, _ keyPath: KeyPath<MenubarVisualizer, Bool>) -> Bool {
+        observed(keyPath) { UserDefaults.standard.bool(forKey: key) }
+    }
+
+    private func choice<Value: RawRepresentable<String>>(_ key: String, _ keyPath: KeyPath<MenubarVisualizer, Value>, or fallback: Value) -> Value {
+        observed(keyPath) { UserDefaults.standard.string(forKey: key).flatMap(Value.init(rawValue:)) ?? fallback }
+    }
+
+    func set(_ value: Any?, _ key: String, _ keyPath: KeyPath<MenubarVisualizer, some Any>) {
+        withMutation(keyPath: keyPath) {
+            UserDefaults.standard.set(value, forKey: key)
         }
-        set {
-            withMutation(keyPath: \.isMovingDesktopWidgets) {
-                UserDefaults.standard.set(newValue, forKey: Self.movingKey)
-            }
-            applyState()
-        }
+        applyState()
     }
 
     var settings: MenubarVisualizerModel.Settings {
@@ -171,40 +138,17 @@ final class MenubarVisualizer {
         }
     }
 
-    private static func read<Value: RawRepresentable<String>>(_ key: String) -> Value? {
-        UserDefaults.standard.string(forKey: key).flatMap(Value.init(rawValue:))
-    }
-
     /// Called in the main app only. The settings can also change in the
     /// Settings process, and the theme's colours with a new theme; this hears both.
     func start(widgets: MenubarWidgets) {
         self.widgets = widgets
-        observers = [
-            observe(\.menubarVisualizerEnabled),
-            observe(\.menubarVisualizerStyle),
-            observe(\.menubarVisualizerSize),
-            observe(\.menubarVisualizerColour),
-            observe(\.menubarVisualizerDesktop),
-            observe(\.menubarVisualizerDesktopColours),
-            observe(\.menubarVisualizerMoving),
-            observe(\.menubarVisualizerPlaces),
-            observe(\.menubarThemeWidgetColors),
-            observe(\.menubarDeskLookBars),
-            observe(\.menubarDeskLookRing),
-            observe(\.menubarDeskLookWave),
-            observe(\.menubarVisualizerAway),
-            observe(\.menubarVisualizerAwayMinutes),
-            observe(\.menubarVisualizerLockScreen),
-            observe(\.menubarVisualizerAuroraDesktop),
-            observe(\.menubarVisualizerAuroraDisplays),
-        ]
+        let looks = [DeskWidgetID.bars, .ring, .wave].map(\.lookKey)
+        watch = DefaultsWatch([
+            Self.enabledKey, Self.styleKey, Self.sizeKey, Self.colourKey, Self.desktopKey, Self.desktopColoursKey,
+            Self.movingKey, Self.placesKey, MenubarThemes.widgetColorsKey, Self.awayKey, Self.awayMinutesKey,
+            Self.lockScreenKey, Self.auroraDesktopKey, Self.auroraDisplaysKey,
+        ] + looks) { [weak self] in self?.applyState() }
         applyState()
-    }
-
-    private func observe(_ keyPath: KeyPath<UserDefaults, some Any>) -> NSKeyValueObservation {
-        UserDefaults.standard.observe(keyPath) { [weak self] _, _ in
-            Task { @MainActor in self?.applyState() }
-        }
     }
 
     /// The helper runs while the menu bar bars, any desktop widget or the
@@ -240,57 +184,5 @@ final class MenubarVisualizer {
                 NSWorkspace.shared.open(url)
             }
         }
-    }
-}
-
-extension UserDefaults {
-    // By key path, so changes made in the Settings process can be observed.
-    // Each is named after its key in MenubarVisualizer or MenubarThemes.
-    @objc dynamic var menubarVisualizerEnabled: Bool {
-        bool(forKey: MenubarVisualizer.enabledKey)
-    }
-
-    @objc dynamic var menubarVisualizerStyle: String? {
-        string(forKey: MenubarVisualizer.styleKey)
-    }
-
-    @objc dynamic var menubarVisualizerSize: String? {
-        string(forKey: MenubarVisualizer.sizeKey)
-    }
-
-    @objc dynamic var menubarVisualizerColour: String? {
-        string(forKey: MenubarVisualizer.colourKey)
-    }
-
-    @objc dynamic var menubarVisualizerDesktop: String? {
-        string(forKey: MenubarVisualizer.desktopKey)
-    }
-
-    @objc dynamic var menubarVisualizerDesktopColours: String? {
-        string(forKey: MenubarVisualizer.desktopColoursKey)
-    }
-
-    @objc dynamic var menubarVisualizerMoving: Bool {
-        bool(forKey: MenubarVisualizer.movingKey)
-    }
-
-    @objc dynamic var menubarVisualizerPlaces: Data? {
-        data(forKey: MenubarVisualizer.placesKey)
-    }
-
-    @objc dynamic var menubarThemeWidgetColors: Data? {
-        data(forKey: MenubarThemes.widgetColorsKey)
-    }
-
-    @objc dynamic var menubarDeskLookBars: String? {
-        string(forKey: DeskWidgetID.bars.lookKey)
-    }
-
-    @objc dynamic var menubarDeskLookRing: String? {
-        string(forKey: DeskWidgetID.ring.lookKey)
-    }
-
-    @objc dynamic var menubarDeskLookWave: String? {
-        string(forKey: DeskWidgetID.wave.lookKey)
     }
 }

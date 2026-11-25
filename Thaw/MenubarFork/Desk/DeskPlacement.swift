@@ -87,11 +87,12 @@ nonisolated struct DeskPlace: Equatable {
     var display: String
     var offset: CGPoint
 
-    init(display: String, offset: CGPoint) {
-        self.display = display
-        self.offset = offset
+    var stored: String {
+        "\(display)|\(Int(offset.x.rounded()))|\(Int(offset.y.rounded()))"
     }
+}
 
+nonisolated extension DeskPlace {
     /// Reads "display|x|y".
     init?(stored: String?) {
         guard let parts = stored?.split(separator: "|", omittingEmptySubsequences: false), parts.count == 3,
@@ -100,10 +101,6 @@ nonisolated struct DeskPlace: Equatable {
             return nil
         }
         self.init(display: String(parts[0]), offset: CGPoint(x: x, y: y))
-    }
-
-    var stored: String {
-        "\(display)|\(Int(offset.x.rounded()))|\(Int(offset.y.rounded()))"
     }
 }
 

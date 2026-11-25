@@ -20,9 +20,6 @@ struct DeskMapItem: Identifiable {
     }
 
     var kind: Kind
-    var title: String
-    var symbol: String
-    var color: Color
     /// Where it is, in global points.
     var frame: CGRect
 
@@ -119,30 +116,30 @@ struct DeskMapView: View {
         if visualizer.isAuroraOnDesktop || visualizer.isAwayScreenOn || visualizer.isOnLockScreen {
             for display in DeskPlacement.auroraDisplays(visualizer.auroraDisplays, in: displays) {
                 let frame = DeskPlacement.auroraFrame(in: display)
-                items.append(DeskMapItem(kind: .aurora(display.id), title: String(localized: "Aurora"), symbol: "sparkles", color: .indigo, frame: frame))
+                items.append(DeskMapItem(kind: .aurora(display.id), frame: frame))
             }
         }
         if desk.showsTimeline, let display = DeskPlacement.timelineDisplay(timelineDisplay, in: displays) {
             let edge = timelineEdge.flatMap(TimelineEdge.init(rawValue:)) ?? .left
             let frame = DeskPlacement.edgeFrame(edge, width: desk.timelineWidth, in: display.visibleFrame)
-            items.append(DeskMapItem(kind: .timeline, title: String(localized: "Timeline"), symbol: "calendar.day.timeline.left", color: .orange, frame: frame))
+            items.append(DeskMapItem(kind: .timeline, frame: frame))
         }
         for widget in MenubarVisualizerDeskWidget.allCases where visualizer.desktopWidgets.contains(widget) {
             let frame = DeskVisualizerPlaces.frame(widget, displays: displays)
-            items.append(DeskMapItem(kind: .visualizer(widget), title: widget.title, symbol: "waveform", color: .purple, frame: frame))
+            items.append(DeskMapItem(kind: .visualizer(widget), frame: frame))
         }
         if desk.showsEncore {
             let frame = DeskPlacement.cardFrame(.encore, place: encorePlace, legacy: legacy(.encore), size: EncoreWidget.size, displays: displays)
-            items.append(DeskMapItem(kind: .card(.encore), title: String(localized: "YouTube Music"), symbol: "music.note", color: .pink, frame: frame))
+            items.append(DeskMapItem(kind: .card(.encore), frame: frame))
         }
         if desk.showsServiceStatus {
             let size = ServiceStatusWidget.size(rows: ServiceStatusModel.services(from: services).count)
             let frame = DeskPlacement.cardFrame(.serviceStatus, place: statusPlace, legacy: legacy(.serviceStatus), size: size, displays: displays)
-            items.append(DeskMapItem(kind: .card(.serviceStatus), title: String(localized: "Service Status"), symbol: "server.rack", color: .blue, frame: frame))
+            items.append(DeskMapItem(kind: .card(.serviceStatus), frame: frame))
         }
         if desk.showsConnection {
             let frame = DeskPlacement.cardFrame(.connection, place: connectionPlace, legacy: legacy(.connection), size: ConnectionCheckWidget.size, displays: displays)
-            items.append(DeskMapItem(kind: .card(.connection), title: String(localized: "Connection"), symbol: "network", color: .teal, frame: frame))
+            items.append(DeskMapItem(kind: .card(.connection), frame: frame))
         }
         return items
     }
@@ -211,11 +208,7 @@ struct DeskMapView: View {
         else {
             return
         }
-        switch kind {
-        case .serviceStatus: statusPlace = place.stored
-        case .connection: connectionPlace = place.stored
-        case .encore: encorePlace = place.stored
-        }
+        UserDefaults.standard.set(place.stored, forKey: kind.placeKey)
     }
 }
 
@@ -271,15 +264,15 @@ private struct DeskMapWidget: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(item.color.opacity(isDragged ? 0.95 : 0.8))
+                .fill(item.widget.color.opacity(isDragged ? 0.95 : 0.8))
             RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .strokeBorder(.white.opacity(isDragged || isSelected ? 1 : 0.7), lineWidth: isDragged || isSelected ? 2 : 1)
             // The name when it fits whole, else just the symbol.
             ViewThatFits(in: .horizontal) {
-                Label(item.title, systemImage: item.symbol)
+                Label(item.widget.title, systemImage: item.widget.symbol)
                     .labelStyle(.titleAndIcon)
                     .fixedSize()
-                Image(systemName: item.symbol)
+                Image(systemName: item.widget.symbol)
             }
             .font(.system(size: 9, weight: .semibold))
             .foregroundStyle(.white)

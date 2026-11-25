@@ -96,8 +96,7 @@ final class EncoreSearchModel {
         }
         let added = more.shelves.flatMap(\.items)
         if let index = current.shelves.lastIndex(where: { $0.style == .list }) {
-            let start = current.shelves[index].items.count
-            current.shelves[index].items += added.enumerated().map { $1.renumbered(start + $0) }
+            current.shelves[index].appendRenumbered(added)
         } else {
             current.shelves.append(Shelf(id: "more", title: nil, style: .list, items: added))
         }
