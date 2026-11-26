@@ -18,6 +18,12 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [Unreleased]
+
+### Fixed
+
+- **You can type in YouTube Music's search box.** Clicking it put a cursor in the box, but no keys reached it. Now a click in the box takes your typing. A click anywhere else on a widget, such as on Play, still leaves your typing with the app you're using.
+
 ## [0.14.0] - 2026-11-25
 
 ### Changed

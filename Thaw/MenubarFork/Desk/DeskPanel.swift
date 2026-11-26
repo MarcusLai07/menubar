@@ -62,7 +62,7 @@ final class DeskPanel: NSObject, NSWindowDelegate {
         self.content = content
         var style: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
         if resizable { style.insert(.resizable) }
-        panel = NSPanel(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
+        panel = DeskKeyPanel(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
         super.init()
         panel.level = Self.level
         if let minSize { panel.minSize = minSize }
@@ -216,6 +216,15 @@ final class DeskPanel: NSObject, NSWindowDelegate {
     private var isPlacing = false
 }
 
+/// A borderless panel never takes the keyboard unless it says it can, so a
+/// widget's text field, such as Encore's search, couldn't be typed in. With
+/// becomesKeyOnlyIfNeeded it takes the keyboard only for a click in a field.
+private final class DeskKeyPanel: NSPanel {
+    override var canBecomeKey: Bool {
+        true
+    }
+}
+
 /// Hosts a widget's SwiftUI view in a window of a background app: the first
 /// click counts, a right-click opens the widget's menu, and the pointer is
 /// reported as it moves over the view.
@@ -241,6 +250,12 @@ final class DeskHostingView<Content: View>: NSHostingView<Content> {
     /// without this it would be swallowed.
     override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
         true
+    }
+
+    /// A click on the widget itself, such as on a button, leaves the keyboard
+    /// with the app in front; only a text field inside takes it.
+    override var needsPanelToBecomeKey: Bool {
+        false
     }
 
     override func rightMouseDown(with event: NSEvent) {
