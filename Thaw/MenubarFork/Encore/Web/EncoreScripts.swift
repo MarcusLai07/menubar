@@ -18,8 +18,9 @@ enum EncoreScripts {
     // Menubar's bridge into the hidden music.youtube.com page.
     //
     // Sends Swift: the page's own request context (so native API calls look like
-    // this browser), and the player's state from <video> events.
-    // Exposes: play(endpoint) through the page's router, and transport controls.
+    // this browser), the player's state from <video> events, and the queue.
+    // Exposes: play(endpoint) through the page's router, transport controls, and
+    // queue changes made the way the website's own menu and drag would make them.
     //
     // Media events don't bubble, so one capturing listener on the document hears
     // every <video> the page creates, even after YouTube swaps the element.
@@ -104,7 +105,9 @@ enum EncoreScripts {
           playlistId,
           duration: duration || 0,
           position: v ? v.currentTime : 0,
-          playing: v ? (!v.paused && !v.ended) : false,
+          // Not while a held load waits for its first play to stop: Encore
+          // seeks once a song plays, and a seek would start this one.
+          playing: v ? (!v.paused && !v.ended && Date.now() > holdUntil) : false,
           ad,
           volume: v ? v.volume : 1,
         };
@@ -119,14 +122,19 @@ enum EncoreScripts {
           && entry.playlistPanelVideoWrapperRenderer.primaryRenderer
           && entry.playlistPanelVideoWrapperRenderer.primaryRenderer.playlistPanelVideoRenderer));
 
-      function readQueue() {
-        const element = document.querySelector('ytmusic-player-queue');
-        const data = element && element.data;
-        if (!Array.isArray(data)) return null;
+      const queueElement = () => document.querySelector('ytmusic-player-queue');
+      const queueData = () => {
+        const element = queueElement();
+        return element && Array.isArray(element.data) ? element.data : null;
+      };
+
+      // Each entry keeps its menu (for Encore's right-click), whether it can
+      // be dragged, and its place in the page's list (for moving it).
+      function readQueue(data) {
         const items = [];
-        for (const entry of data) {
+        data.forEach((entry, index) => {
           const r = queueEntry(entry);
-          if (!r || !r.videoId) continue;
+          if (!r || !r.videoId) return;
           const thumbs = (r.thumbnail && r.thumbnail.thumbnails) || [];
           items.push({ playlistPanelVideoRenderer: {
             videoId: r.videoId,
@@ -137,20 +145,54 @@ enum EncoreScripts {
             selected: !!r.selected,
             navigationEndpoint: r.navigationEndpoint,
             thumbnail: { thumbnails: thumbs.length ? [thumbs[thumbs.length - 1]] : [] },
+            menu: r.menu,
+            canReorder: !!r.canReorder,
+            encoreIndex: index,
           } });
-        }
+        });
         return items;
       }
 
+      // Logging fields make up much of each menu and mean nothing to Encore.
+      const withoutTracking = (key, value) =>
+        (key === 'clickTrackingParams' || key === 'trackingParams' || key === 'loggingContext') ? undefined : value;
+
       let lastQueueKey = '';
       function sendQueueIfChanged() {
-        const items = readQueue();
-        if (!items) return;
-        const selected = items.findIndex((x) => x.playlistPanelVideoRenderer.selected);
-        const key = items.length + ':' + selected + ':' + items.map((x) => x.playlistPanelVideoRenderer.videoId).join(',');
+        const data = queueData();
+        if (!data) return;
+        const ids = [];
+        let selected = -1;
+        for (const entry of data) {
+          const r = queueEntry(entry);
+          if (!r || !r.videoId) continue;
+          if (r.selected) selected = ids.length;
+          ids.push(r.videoId);
+        }
+        const key = ids.length + ':' + selected + ':' + ids.join(',');
         if (key === lastQueueKey) return;
         lastQueueKey = key;
-        post('queue', { items: JSON.stringify(items) });
+        post('queue', { items: JSON.stringify(readQueue(data), withoutTracking) });
+      }
+
+      // The queue's store says when anything in it changes, such as an entry
+      // added after a server round trip; a short wait gathers a burst of changes.
+      let watchedStore = null;
+      let queueTimer = null;
+      function queueChanged() {
+        if (queueTimer) return;
+        queueTimer = setTimeout(() => { queueTimer = null; sendQueueIfChanged(); }, 150);
+      }
+      function watchQueue() {
+        const element = queueElement();
+        const store = element && element.queue && element.queue.store;
+        if (!store || store === watchedStore || typeof store.subscribe !== 'function') return;
+        watchedStore = store;
+        try { store.subscribe(queueChanged); } catch (e) { /* checked again after each change */ }
+      }
+      // After a change Encore asked for, in case the store can't be watched.
+      function sendQueueSoon() {
+        [300, 1000, 2500].forEach((ms) => setTimeout(sendQueueIfChanged, ms));
       }
 
       // --- Sending ---------------------------------------------------------------
@@ -164,8 +206,21 @@ enum EncoreScripts {
         if (!force && now - lastSent < 1000) return;
         lastSent = now;
         post('state', state);
+        watchQueue();
         sendQueueIfChanged();
       }
+
+      // A page woken only so its queue can be shown and changed loads its song
+      // paused: the first play is stopped as it starts, before the state is
+      // read, so nothing is heard. The hold lapses if no play comes.
+      let holdUntil = 0;
+      document.addEventListener('play', (event) => {
+        if (Date.now() > holdUntil) return;
+        holdUntil = 0;
+        pause();
+        // The player pauses a moment later; the element at once, so the state sent next says paused.
+        if (event.target && typeof event.target.pause === 'function') event.target.pause();
+      }, true);
 
       ['play', 'playing', 'pause', 'ended', 'seeked', 'loadedmetadata', 'durationchange', 'volumechange', 'emptied']
         .forEach((name) => document.addEventListener(name, () => sendState(true), true));
@@ -173,9 +228,10 @@ enum EncoreScripts {
 
       // --- Commands --------------------------------------------------------------
 
-      function play(endpointJSON) {
+      function play(endpointJSON, hold) {
         let command;
         try { command = JSON.parse(endpointJSON); } catch (e) { return 'bad-endpoint'; }
+        if (hold) holdUntil = Date.now() + 15000;
         const app = document.querySelector('ytmusic-app');
         if (app && typeof app.resolveCommand === 'function') {
           app.resolveCommand(command);
@@ -231,9 +287,60 @@ enum EncoreScripts {
         return true;
       }
 
+      // Runs a queue command (Play next, Add to queue, Remove from queue)
+      // through a menu entry of the page's own, which is what a click in the
+      // website's menu does. The entry is kept hidden inside the app so the
+      // events it sends reach it.
+      let runner = null;
+      function run(commandJSON) {
+        let command;
+        try { command = JSON.parse(commandJSON); } catch (e) { return 'bad-command'; }
+        const app = document.querySelector('ytmusic-app');
+        if (!app) return 'missing';
+        if (!runner || !runner.isConnected) {
+          runner = document.createElement('ytmusic-menu-service-item-renderer');
+          runner.hidden = true;
+          app.appendChild(runner);
+        }
+        const inst = runner.inst || runner.polymerController;
+        const behavior = inst && inst.ytmusicServiceMenuItemBehavior;
+        if (!behavior || typeof behavior.handleCommand !== 'function') {
+          runner.remove();
+          runner = null;
+          return 'missing';
+        }
+        try { behavior.handleCommand(command); } catch (e) { return 'failed'; }
+        sendQueueSoon();
+        return 'ran';
+      }
+
+      // Moves a queue entry to index `to`, as dropping it there in the
+      // website's queue does: its drop handler reads the dragged row's data
+      // and where the row landed among its siblings. The entry is found by
+      // its video if the list changed since Encore last saw it.
+      function move(from, to, videoId) {
+        const element = queueElement();
+        const data = queueData();
+        if (!data || typeof element.onDrop !== 'function') return false;
+        const idAt = (index) => { const r = queueEntry(data[index]); return r && r.videoId; };
+        if (idAt(from) !== videoId) from = data.findIndex((entry, index) => idAt(index) === videoId);
+        if (from < 0 || to < 0 || to >= data.length) return false;
+        if (from === to) return true;
+        const entry = data[from];
+        const dragged = { data: entry.playlistPanelVideoWrapperRenderer || entry.playlistPanelVideoRenderer };
+        const siblings = new Array(to + 1).fill(null);
+        siblings[to] = dragged;
+        dragged.parentElement = { children: siblings };
+        try { element.onDrop({ detail: { dragEl: dragged } }); } catch (e) { return false; }
+        sendQueueSoon();
+        return true;
+      }
+
       window.__encore = {
         docId,
         play,
+        run,
+        move,
         resume,
         pause,
         next: () => step(true),

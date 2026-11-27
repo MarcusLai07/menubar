@@ -41,6 +41,16 @@ final class EncoreModel {
     private(set) var stack: [EncoreRoute] = []
     var showsNowPlaying = false
 
+    /// The Save to playlist list, while it's open.
+    var playlistPicker: PlaylistPicker?
+    /// A short message at the bottom, as the website shows once something is done.
+    private(set) var toast: String?
+    /// Menu entries showing their other side since they ran here, such as a
+    /// song added to liked songs, which now offers to remove it.
+    private(set) var flippedEntries: Set<String> = []
+    /// Items taken out of the list on screen, as a song removed from a playlist.
+    private(set) var removedItems: Set<String> = []
+
     /// Whether the player floats above other windows instead of sitting on the
     /// desktop behind them. The widget applies this to its panel's level.
     var floats: Bool = UserDefaults.standard.bool(forKey: EncoreModel.floatsKey) {
@@ -70,6 +80,7 @@ final class EncoreModel {
 
     @ObservationIgnored private var login: LoginWindow?
     @ObservationIgnored private var keyMonitor: Any?
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private let logger = Logger(subsystem: "com.marcuslai.Menubar", category: "login")
     /// Set once the browser sign-in has been copied fresh, until a page loads
     /// signed in, so a sign-in YouTube refuses isn't copied over and over.
@@ -87,6 +98,7 @@ final class EncoreModel {
         page.onContext = { [weak self] context in self?.contextArrived(context) }
         page.onState = { [weak self] state in self?.player.apply(state) }
         page.onQueue = { [weak self] items in self?.player.applyQueue(items) }
+        page.onSleep = { [weak self] in self?.player.pageWentToSleep() }
         page.loadHome()
         installKeys()
         Task { await session.refresh() }
@@ -152,15 +164,24 @@ final class EncoreModel {
 
     func push(_ route: EncoreRoute) {
         showsNowPlaying = false
+        removedItems.removeAll()
         if stack.last != route { stack.append(route) }
     }
 
     func back() {
-        if showsNowPlaying { showsNowPlaying = false } else if !stack.isEmpty { stack.removeLast() }
+        if playlistPicker != nil {
+            playlistPicker = nil
+        } else if showsNowPlaying {
+            showsNowPlaying = false
+        } else if !stack.isEmpty {
+            removedItems.removeAll()
+            stack.removeLast()
+        }
     }
 
     func goTo(_ tab: EncoreTab) {
         showsNowPlaying = false
+        removedItems.removeAll()
         self.tab = tab
         stack.removeAll()
     }
@@ -191,6 +212,63 @@ final class EncoreModel {
         guard !trimmed.isEmpty else { return }
         search.submit(trimmed, params: params)
         if case .search = stack.last { stack[stack.count - 1] = .search(trimmed) } else { push(.search(trimmed)) }
+    }
+
+    // MARK: - Item menus
+
+    /// The side of an entry to show now.
+    func side(of entry: ItemMenuEntry) -> ItemAction {
+        flippedEntries.contains(entry.key) ? entry.flipped ?? entry.action : entry.action
+    }
+
+    /// Carries out an entry of an item's right-click menu, as its entry in
+    /// the website's ⋮ menu would. itemId names the item in the list it's
+    /// shown in, link is its address for Share, and queueItem the Up next
+    /// song it belongs to, if any.
+    func perform(_ entry: ItemMenuEntry, itemId: String, title: String, link: URL?, queueItem: QueueItem? = nil) {
+        let action = side(of: entry)
+        switch action.effect {
+        case let .open(endpoint):
+            open(endpoint)
+        case let .queue(command):
+            player.addToQueue(command)
+            if let toast = action.toast { show(toast) }
+        case let .removeFromQueue(command):
+            guard let queueItem else { return }
+            player.remove(queueItem, with: command)
+        case let .account(command):
+            Task {
+                do {
+                    try await client.perform(command)
+                } catch {
+                    show("Couldn't \(action.title.lowercased()): \(error.localizedDescription)")
+                    return
+                }
+                if entry.flipped != nil { flippedEntries.formSymmetricDifference([entry.key]) }
+                if action.removesItem { removedItems.insert(itemId) }
+                if let toast = action.toast { show(toast) }
+            }
+        case let .saveToPlaylist(videoIds, playlistId):
+            let picker = PlaylistPicker(title: title, videoIds: videoIds, playlistId: playlistId, client: client)
+            playlistPicker = picker
+            Task { await picker.load() }
+        case .share:
+            guard let link else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(link.absoluteString, forType: .string)
+            show("Link copied")
+        }
+    }
+
+    /// Shows a message at the bottom for a few seconds.
+    func show(_ message: String) {
+        toast = message
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            self?.toast = nil
+        }
     }
 
     // MARK: - Account

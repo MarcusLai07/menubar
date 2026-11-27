@@ -83,8 +83,24 @@ nonisolated struct MediaItem: Identifiable, Hashable, Sendable {
     /// Videos and some cards use 16:9 artwork rather than square.
     var isWide = false
     var isExplicit = false
+    /// Its right-click menu: the entries of the website's ⋮ menu that Encore can carry out.
+    var menu: [ItemMenuEntry] = []
 
     var subtitleText: String { subtitle.map(\.text).joined() }
+
+    /// Its address on music.youtube.com, for sharing.
+    var link: URL? {
+        if let videoId, kind == .song || kind == .video || kind == .episode {
+            return URL(string: "https://music.youtube.com/watch?v=\(videoId)")
+        }
+        if kind == .album || kind == .playlist, let list = playEndpoint?.playlistId {
+            return URL(string: "https://music.youtube.com/playlist?list=\(list)")
+        }
+        guard let browseId = open?.browseId else { return nil }
+        if kind == .artist || kind == .profile { return URL(string: "https://music.youtube.com/channel/\(browseId)") }
+        if browseId.hasPrefix("VL") { return URL(string: "https://music.youtube.com/playlist?list=\(browseId.dropFirst(2))") }
+        return URL(string: "https://music.youtube.com/browse/\(browseId)")
+    }
 
     /// The endpoint that starts playback for this item, if any.
     var playEndpoint: Endpoint? {
@@ -201,8 +217,65 @@ nonisolated struct QueueItem: Identifiable, Hashable, Sendable {
     let thumbnail: URL?
     var isSelected: Bool
     let endpoint: Endpoint?
+    var menu: [ItemMenuEntry] = []
+    /// Where it stands in the page's own queue, for moving it there; nil for
+    /// a song from the API's list, which the page doesn't have.
+    var pageIndex: Int?
+    /// Whether the page lets it be dragged to another place.
+    var canReorder = false
 
     var bylineText: String { byline.map(\.text).joined() }
+
+    var link: URL? { URL(string: "https://music.youtube.com/watch?v=\(videoId)") }
+}
+
+/// One entry of an item's ⋮ menu, as YouTube describes it for the website.
+nonisolated struct ItemAction: Hashable, Sendable {
+    enum Effect: Hashable, Sendable {
+        /// Opens a page or plays, as a tap would: Start mix, Go to album, Go to artist.
+        case open(Endpoint)
+        /// Adds to the queue, which the page owns: Play next, Add to queue.
+        case queue(String)
+        /// Takes a song out of the page's queue.
+        case removeFromQueue(String)
+        /// Changes something on the account: liked songs, the library, a
+        /// playlist, a subscription, what YouTube recommends.
+        case account(String)
+        /// Opens the list of playlists to save the item to.
+        case saveToPlaylist(videoIds: [String], playlistId: String?)
+        /// Copies the item's link.
+        case share
+    }
+
+    let title: String
+    /// The SF Symbol for YouTube's icon, when there's one that fits.
+    let symbol: String?
+    let effect: Effect
+    /// What YouTube says once it's done, such as "Song will play next".
+    var toast: String?
+    /// Whether the item leaves the list it's shown in, as a song removed from a playlist does.
+    var removesItem = false
+}
+
+/// An entry of an item's menu, with the other side of one that flips, such as
+/// Add to liked songs and Remove from liked songs.
+nonisolated struct ItemMenuEntry: Hashable, Sendable {
+    let action: ItemAction
+    var flipped: ItemAction?
+    /// The same whichever side shows, so a flip can be remembered.
+    let key: String
+}
+
+/// A playlist in the Save to playlist list.
+nonisolated struct PlaylistChoice: Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let thumbnail: URL?
+    /// Whether the item is in it already.
+    var contains: Bool
+    /// The commands that add the item to it, and take it out again.
+    let add: String?
+    let remove: String?
 }
 
 /// The `next` response: Up next plus the id of the Lyrics tab.

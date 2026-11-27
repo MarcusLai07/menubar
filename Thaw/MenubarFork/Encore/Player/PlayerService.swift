@@ -11,7 +11,7 @@ import os
 
 /// What's playing, as the hidden page reports it, plus Up next and lyrics
 /// fetched from the API. The page owns the queue: Encore asks it to play
-/// things and shows what it does.
+/// things and change the queue, and shows what it does.
 @MainActor
 @Observable
 final class PlayerService {
@@ -43,6 +43,9 @@ final class PlayerService {
 
     private(set) var upNext: WatchNext?
     private(set) var upNextError: String?
+    /// Whether Up next is the page's queue as it stands, so its songs can be
+    /// moved and removed: not while the page is unloaded, nor for the API's list.
+    private(set) var queueIsLive = false
     private(set) var lyrics: Lyrics?
     private(set) var lyricsState: LoadState = .idle
 
@@ -131,6 +134,77 @@ final class PlayerService {
         play(item.endpoint ?? .watch(videoId: item.videoId, playlistId: playlistId))
     }
 
+    // MARK: - Changing the queue
+
+    /// The song an unloaded page wakes to, so its queue carries on from it.
+    private var wakeSong: Endpoint? {
+        track.map { .watch(videoId: $0.videoId, playlistId: playlistId) }
+    }
+
+    /// Runs Play next or Add to queue from an item's menu.
+    func addToQueue(_ command: String) {
+        page.runQueueCommand(command, wakingTo: wakeSong, at: position())
+    }
+
+    /// Loads an unloaded page again, paused on the same song, so Up next
+    /// shows its queue as it stands and can be changed.
+    func wakeQueue() {
+        guard page.isAsleep, let wakeSong else { return }
+        page.wake(to: wakeSong, at: position())
+    }
+
+    /// Takes a song out of Up next: at once in the list, then in the page's queue.
+    func remove(_ item: QueueItem, with command: String) {
+        guard queueIsLive, var queue = upNext?.queue, let index = queue.firstIndex(where: { $0.id == item.id }) else { return }
+        let removed = queue.remove(at: index)
+        // The entries after it move up one place in the page's list too.
+        if let slot = removed.pageIndex {
+            for later in queue.indices {
+                if let other = queue[later].pageIndex, other > slot { queue[later].pageIndex = other - 1 }
+            }
+        }
+        upNext?.queue = queue
+        page.runQueueCommand(command, wakingTo: nil, at: 0)
+    }
+
+    /// Moves an Up next song to index, as dragging it in the website's queue
+    /// does: at once in the list, then in the page's queue. If the page can't,
+    /// the list goes back as it was.
+    func move(_ item: QueueItem, to index: Int) {
+        guard queueIsLive, let before = upNext?.queue,
+              let from = before.firstIndex(where: { $0.id == item.id }),
+              before.indices.contains(index), index != from,
+              let pageFrom = before[from].pageIndex, let pageTo = before[index].pageIndex
+        else { return }
+        let after = Self.moving(before, from: from, to: index)
+        upNext?.queue = after
+        Task {
+            guard await page.moveQueueItem(videoId: item.videoId, from: pageFrom, to: pageTo) else {
+                logger.error("The page couldn't move a song in its queue")
+                if upNext?.queue == after { upNext?.queue = before }
+                return
+            }
+        }
+    }
+
+    /// The list with the song at from moved to index to. The page's places
+    /// stay where they were and the songs move through them, so each song
+    /// takes the place in the page's list of the one it now stands in for.
+    nonisolated static func moving(_ queue: [QueueItem], from: Int, to: Int) -> [QueueItem] {
+        var result = queue
+        result.insert(result.remove(at: from), at: to)
+        var slots = queue.compactMap(\.pageIndex).sorted().makeIterator()
+        for index in result.indices where result[index].pageIndex != nil {
+            result[index].pageIndex = slots.next()
+        }
+        return result
+    }
+
+    /// The page was unloaded, and its queue with it.
+    func pageWentToSleep() {
+        queueIsLive = false
+    }
+
     // MARK: - Updates from the page
 
     func apply(_ state: PageState) {
@@ -172,6 +246,7 @@ final class PlayerService {
         upNextTask?.cancel()
         upNext = WatchNext(queue: items, playlistId: playlistId)
         upNextError = nil
+        queueIsLive = true
     }
 
     /// The page sends its queue as the song changes. Only if it doesn't (YouTube
@@ -198,6 +273,7 @@ final class PlayerService {
                 guard !Task.isCancelled, track?.videoId == videoId else { return }
                 upNext = result
                 upNextError = nil
+                queueIsLive = false
             } catch {
                 guard !Task.isCancelled else { return }
                 upNextError = error.localizedDescription

@@ -62,6 +62,20 @@ struct WidgetRoot: View {
                         .padding(.top, 4)
                         .zIndex(2)
                 }
+                if let toast = app.toast {
+                    ToastView(text: toast)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, 80)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                        .zIndex(3)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: app.toast)
+        }
+        .overlay {
+            if let picker = app.playlistPicker {
+                PlaylistPickerView(picker: picker)
             }
         }
         .foregroundStyle(.white)
@@ -203,7 +217,7 @@ struct EncoreMenuButton: View {
         floats.state = app.floats ? .on : .off
         menu.addItem(floats)
         menu.addItem(DeskMenu.item("Reload YouTube Music") { app.page.loadHome() })
-        menu.addItem(DeskMenu.item("Remove from Desktop") { MenubarFork.desk.showsEncore = false })
+        menu.addItem(MenubarFork.desk.closeEncoreItem())
         return menu
     }
 }

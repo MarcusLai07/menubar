@@ -226,7 +226,8 @@ private final class DeskKeyPanel: NSPanel {
 }
 
 /// Hosts a widget's SwiftUI view in a window of a background app: the first
-/// click counts, a right-click opens the widget's menu, and the pointer is
+/// click counts, a right-click opens the widget's menu (or the menu of the view
+/// under the pointer, such as a song in YouTube Music), and the pointer is
 /// reported as it moves over the view.
 final class DeskHostingView<Content: View>: NSHostingView<Content> {
     var contextMenu: (() -> NSMenu?)?
@@ -259,7 +260,9 @@ final class DeskHostingView<Content: View>: NSHostingView<Content> {
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        if let menu = contextMenu?() {
+        // A view with a context menu of its own answers menu(for:) with it;
+        // the default handling then shows that one.
+        if menu(for: event) == nil, let menu = contextMenu?() {
             NSMenu.popUpContextMenu(menu, with: event, for: self)
         } else {
             super.rightMouseDown(with: event)

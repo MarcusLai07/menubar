@@ -43,12 +43,16 @@ nonisolated enum WatchParser {
         }
     }
 
+    /// A queue entry. The page's own entries carry their place in its queue
+    /// (`encoreIndex`, added by the page script) and its id for the entry,
+    /// which stays the same as the entry moves.
     static func queueItem(_ r: EncoreJSON, position: Int) -> QueueItem? {
         guard let videoId = r["videoId"].string ?? r.at("navigationEndpoint.watchEndpoint.videoId").string,
               let title = r["title"].text
         else { return nil }
+        let entryId = r["menu"].first("removeFromQueueEndpoint")["itemId"].string
         return QueueItem(
-            id: "\(videoId)#\(position)",
+            id: entryId.map { "\(videoId)#q\($0)" } ?? "\(videoId)#\(position)",
             videoId: videoId,
             title: title,
             byline: ItemParser.links(r["longBylineText"]).isEmpty
@@ -57,7 +61,10 @@ nonisolated enum WatchParser {
             duration: r["lengthText"].text,
             thumbnail: ItemParser.thumbnail(r["thumbnail"], size: 226),
             isSelected: r["selected"].bool ?? false,
-            endpoint: ItemParser.endpoint(r["navigationEndpoint"])
+            endpoint: ItemParser.endpoint(r["navigationEndpoint"]),
+            menu: ItemParser.menu(r["menu"]),
+            pageIndex: r["encoreIndex"].int,
+            canReorder: r["canReorder"].bool ?? false
         )
     }
 

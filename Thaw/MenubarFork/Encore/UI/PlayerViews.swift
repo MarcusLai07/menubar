@@ -374,35 +374,95 @@ struct VolumeSlider: View {
     }
 }
 
+/// Up next: the queue, to jump around in, reorder by dragging, and change
+/// from each song's right-click menu. Shown while the page is unloaded, it
+/// wakes the page, paused, so the list is the queue as it stands.
 struct UpNextList: View {
     @Environment(EncoreModel.self) private var app
+    /// The song being dragged: where it started and how far it has moved.
+    @State private var drag: (id: String, from: Int, offset: CGFloat)?
+
+    private static let space = "upNext"
 
     var body: some View {
         let player = app.player
-        if let queue = player.upNext?.queue, !queue.isEmpty {
-            ScrollViewReader { reader in
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(queue) { item in
-                            QueueRow(item: item, isCurrent: item.videoId == player.track?.videoId)
-                                .id(item.id)
+        Group {
+            if let queue = player.upNext?.queue, !queue.isEmpty {
+                ScrollViewReader { reader in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(queue.enumerated()), id: \.element.id) { index, item in
+                                row(item, at: index, count: queue.count)
+                            }
+                            if player.upNext?.continuation != nil {
+                                ProgressView().controlSize(.small).padding()
+                                    .onAppear { Task { await player.loadMoreUpNext() } }
+                            }
                         }
-                        if player.upNext?.continuation != nil {
-                            ProgressView().controlSize(.small).padding()
-                                .onAppear { Task { await player.loadMoreUpNext() } }
-                        }
+                        .coordinateSpace(.named(Self.space))
                     }
+                    .onAppear { scrollToCurrent(reader, queue: queue) }
+                    .onChange(of: player.track?.videoId) { scrollToCurrent(reader, queue: queue) }
                 }
-                .onAppear { scrollToCurrent(reader, queue: queue) }
-                .onChange(of: player.track?.videoId) { scrollToCurrent(reader, queue: queue) }
+            } else if let error = player.upNextError {
+                MessageView(systemImage: "list.bullet", title: "Couldn't load Up next", detail: error)
+            } else if player.track == nil {
+                Spacer()
+            } else {
+                ProgressView().controlSize(.small).frame(maxHeight: .infinity)
             }
-        } else if let error = player.upNextError {
-            MessageView(systemImage: "list.bullet", title: "Couldn't load Up next", detail: error)
-        } else if player.track == nil {
-            Spacer()
-        } else {
-            ProgressView().controlSize(.small).frame(maxHeight: .infinity)
         }
+        .onAppear { player.wakeQueue() }
+    }
+
+    private func row(_ item: QueueItem, at index: Int, count: Int) -> some View {
+        let canMove = app.player.queueIsLive && item.canReorder && item.pageIndex != nil
+        let dragging = drag?.id == item.id
+        return QueueRow(item: item, isCurrent: item.videoId == app.player.track?.videoId, canMove: canMove)
+            .background {
+                // Lifted while it's dragged, so the rows under it don't show through.
+                if dragging {
+                    RoundedRectangle(cornerRadius: 6).fill(EncoreTheme.raised).shadow(color: .black.opacity(0.5), radius: 10, y: 4)
+                }
+            }
+            .offset(y: offset(of: item, at: index, count: count))
+            .zIndex(dragging ? 1 : 0)
+            .animation(dragging ? nil : .snappy(duration: 0.18), value: target(count: count))
+            .simultaneousGesture(reorder(item, at: index, count: count), including: canMove ? .all : .subviews)
+            .id(item.id)
+    }
+
+    /// Dragging a song moves it; the songs it passes make room. Its place is
+    /// reckoned in the list's own space, which the dragged row moves within.
+    private func reorder(_ item: QueueItem, at index: Int, count: Int) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.space))
+            .onChanged { value in drag = (item.id, index, value.translation.height) }
+            .onEnded { value in
+                let destination = Self.destination(from: index, offset: value.translation.height, count: count)
+                withAnimation(.snappy(duration: 0.18)) {
+                    drag = nil
+                    if destination != index { app.player.move(item, to: destination) }
+                }
+            }
+    }
+
+    /// Where the dragged song would land now, if one is being dragged.
+    private func target(count: Int) -> Int? {
+        drag.map { Self.destination(from: $0.from, offset: $0.offset, count: count) }
+    }
+
+    private func offset(of item: QueueItem, at index: Int, count: Int) -> CGFloat {
+        guard let drag, let target = target(count: count) else { return 0 }
+        if item.id == drag.id { return drag.offset }
+        if drag.from < target, index > drag.from, index <= target { return -QueueRow.height }
+        if target < drag.from, index >= target, index < drag.from { return QueueRow.height }
+        return 0
+    }
+
+    /// The place a song dragged by offset from index from lands on, a row at a time.
+    nonisolated static func destination(from: Int, offset: CGFloat, count: Int) -> Int {
+        let rows = Int((offset / QueueRow.height).rounded())
+        return min(max(from + rows, 0), max(count - 1, 0))
     }
 
     private func scrollToCurrent(_ reader: ScrollViewProxy, queue: [QueueItem]) {
@@ -412,10 +472,19 @@ struct UpNextList: View {
 }
 
 struct QueueRow: View {
+    static let height: CGFloat = 54
     @Environment(EncoreModel.self) private var app
     let item: QueueItem
     let isCurrent: Bool
+    /// Whether it can be dragged to another place; a grip shows on hover.
+    var canMove = false
     @State private var hovering = false
+
+    /// Its menu; Remove from queue only while the list is the page's queue as it stands.
+    private var menu: [ItemMenuEntry] {
+        guard app.player.queueIsLive, item.pageIndex != nil else { return item.menu.filter(\.isForLists) }
+        return item.menu
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -437,16 +506,22 @@ struct QueueRow: View {
                 Text(item.bylineText).font(.system(size: 12)).foregroundStyle(EncoreTheme.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
-            if let duration = item.duration {
+            if hovering, canMove {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 13))
+                    .foregroundStyle(EncoreTheme.secondary)
+                    .help("Drag to move")
+            } else if let duration = item.duration {
                 Text(duration).font(.system(size: 12).monospacedDigit()).foregroundStyle(EncoreTheme.secondary)
             }
         }
         .padding(.horizontal, 6)
-        .frame(height: 54)
+        .frame(height: Self.height)
         .background(RoundedRectangle(cornerRadius: 6).fill(isCurrent ? Color.white.opacity(0.08) : hovering ? Color.white.opacity(0.05) : .clear))
         .contentShape(Rectangle())
         .onTapGesture { if !isCurrent { app.player.jump(to: item) } }
         .onHover { hovering = $0 }
+        .itemMenu(menu, itemId: item.id, title: item.title, link: item.link, queueItem: item)
     }
 }
 

@@ -74,7 +74,8 @@ nonisolated enum SearchParser {
             thumbnail: ItemParser.thumbnail(r["thumbnail"], size: 544),
             open: open,
             play: play ?? (open?.isPlayable == true ? open : nil),
-            videoId: open?.videoId ?? play?.videoId
+            videoId: open?.videoId ?? play?.videoId,
+            menu: ItemParser.menu(r["menu"])
         )
         var none: String?
         let rows = BrowseParser.parseItems(r["contents"].array, continuation: &none)

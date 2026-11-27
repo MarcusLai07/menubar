@@ -133,11 +133,13 @@ struct TopResultCard: View {
                     .frame(width: 96, height: 96)
                     .clipShape(top.item.kind == .artist ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 6)))
                     .onTapGesture { app.open(top.item) }
+                    .itemMenu(top.item)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(top.item.title)
                         .font(.system(size: 22, weight: .bold))
                         .lineLimit(2)
                         .onTapGesture { app.open(top.item) }
+                        .itemMenu(top.item)
                     LinkText(links: top.item.subtitle, font: .system(size: 13))
                     HStack(spacing: 8) {
                         if let play = top.item.playEndpoint {

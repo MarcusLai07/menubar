@@ -191,7 +191,7 @@ struct MenubarPrivacyNetworkNote: View {
             widget("Connection", detail: "Every 30 seconds while you can see it: a ping to your router, a question about apple.com to your DNS server, and a visit to captive.apple.com, the page macOS itself loads to spot Wi-Fi sign-in pages.")
         }
         if encoreGoesOnline {
-            widget("YouTube Music", state: showsEncore ? "On the desktop" : "Hidden, still running", detail: "A hidden music.youtube.com page plays the audio and loads what the website loads. Home, search, your library and lyrics come from YouTube Music's web API, and cover art from YouTube's image servers. When you're signed in, these carry your YouTube sign-in. Sign in with Google opens Google's own sign-in page. Switching the player off only hides it; Close YouTube Music, in \(Constants.displayName)'s menu, stops all of this.")
+            widget("YouTube Music", state: showsEncore ? "On the desktop" : "Hidden, still running", detail: "A hidden music.youtube.com page plays the audio and loads what the website loads. Home, search, your library and lyrics come from YouTube Music's web API, and cover art from YouTube's image servers. What you pick from a song's menu, such as a like or a playlist to save it to, goes to the same API. When you're signed in, these carry your YouTube sign-in. Sign in with Google opens Google's own sign-in page. Switching the player off only hides it; Close YouTube Music, in \(Constants.displayName)'s menu or the player's own, stops all of this.")
         }
         if widgetsGoOnline {
             Text("Nothing else goes out. Turn the desktop widgets off in Desktop Widgets.")

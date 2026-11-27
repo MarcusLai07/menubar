@@ -42,6 +42,8 @@ struct PageState: Equatable, Sendable {
 /// YouTube Music's page keeps growing while it sits paused (about 120 MB an
 /// hour, past a gigabyte in a day), so after ten minutes without playing it's
 /// unloaded. Playing anything loads it again; the sign-in stays in the data store.
+/// So does changing the queue, or showing Up next: then the page loads the
+/// song it had, paused, so the queue carries on from it.
 @MainActor
 final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     /// A current Safari identity: Google is happier signing in, and YouTube
@@ -57,8 +59,10 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private let hostWindow: NSWindow
     private var sleepTask: Task<Void, Never>?
 
-    /// What to play once a page loaded after a sleep has finished loading.
+    /// What to play once a page loaded after a sleep has finished loading,
+    /// and whether to hold it paused as it starts.
     private var pendingPlay: Endpoint?
+    private var holdsPlayback = false
     /// Where to start once that song plays, and a volume set while unloaded.
     private var pendingSeek: (videoId: String?, position: Double)?
     private var pendingVolume: Double?
@@ -73,6 +77,14 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     var onState: ((PageState) -> Void)?
     /// The page's own queue: what will really play next.
     var onQueue: (([QueueItem]) -> Void)?
+    /// Called when the page is unloaded, as its queue goes with it.
+    var onSleep: (() -> Void)?
+
+    /// Queue commands waiting for a loading page, run in order once it can
+    /// take them: once its queue arrives after a wake, or once it has loaded.
+    private var pendingCommands: [String] = []
+    private var commandsWaitForQueue = false
+    private var wakeTimeout: Task<Void, Never>?
 
     /// True while the page is unloaded to save memory.
     var isAsleep: Bool { webView == nil }
@@ -130,6 +142,7 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         onContext = nil
         onState = nil
         onQueue = nil
+        onSleep = nil
         unload()
         hostWindow.orderOut(nil)
         hostWindow.contentView = nil
@@ -140,6 +153,11 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private func unload() {
         sleepTask?.cancel()
         sleepTask = nil
+        wakeTimeout?.cancel()
+        pendingCommands = []
+        commandsWaitForQueue = false
+        pendingPlay = nil
+        holdsPlayback = false
         guard let webView else { return }
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "encore")
         webView.navigationDelegate = nil
@@ -150,6 +168,7 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         documentId = nil
         hasDocument = false
         acceptingNewDocument = true
+        onSleep?()
     }
 
     /// Counts down to unloading while nothing plays; playing stops the count.
@@ -171,16 +190,18 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     // MARK: - Commands
 
     /// Plays an item the way clicking it on the website would, from
-    /// `position` seconds in when given. An unloaded page is loaded first.
-    func play(_ endpoint: Endpoint, from position: Double? = nil) async {
+    /// `position` seconds in when given. An unloaded page is loaded first;
+    /// while it loads, the latest request is the one it plays. With holding,
+    /// the song is loaded paused instead.
+    func play(_ endpoint: Endpoint, from position: Double? = nil, holding: Bool = false) async {
         if let position { pendingSeek = (endpoint.videoId, position) }
-        guard !isAsleep else {
-            pendingPlay = endpoint
-            loadHome()
+        if isAsleep || (pendingPlay != nil && webView?.isLoading == true) {
+            playAfterLoad(endpoint, holding: holding)
             return
         }
-        let route = await call("return window.__encore ? window.__encore.play(endpoint) : 'missing';",
-                               ["endpoint": endpoint.raw]) as? String
+        pendingPlay = nil
+        let route = await call("return window.__encore ? window.__encore.play(endpoint, hold) : 'missing';",
+                               ["endpoint": endpoint.raw, "hold": holding]) as? String
         guard route == "fallback" || route == "missing" || route == nil else { return }
 
         // The router wasn't there: open the watch page in the same tab.
@@ -201,11 +222,107 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         }
     }
 
+    /// Remembers what to play once the page has loaded, loading it if it's unloaded.
+    private func playAfterLoad(_ endpoint: Endpoint, holding: Bool) {
+        pendingPlay = endpoint
+        holdsPlayback = holding
+        if isAsleep { loadHome() }
+    }
+
+    /// Loads an unloaded page again without playing: song, paused, to start
+    /// from position once it plays. Its queue can then be shown and changed.
+    func wake(to song: Endpoint, at position: Double) {
+        guard isAsleep else { return }
+        pendingSeek = (song.videoId, position)
+        commandsWaitForQueue = true
+        playAfterLoad(song, holding: true)
+        startWakeTimeout()
+    }
+
+    /// Runs a queue command (Play next, Add to queue, Remove from queue) the
+    /// way a click in the website's menu would. An unloaded page wakes first,
+    /// to song when there is one; with none, the command meets an empty queue,
+    /// where YouTube plays the item.
+    func runQueueCommand(_ command: String, wakingTo song: Endpoint?, at position: Double) {
+        guard isAsleep || !pendingCommands.isEmpty else {
+            Task { await run(command) }
+            return
+        }
+        pendingCommands.append(command)
+        guard isAsleep else { return }
+        if let song {
+            wake(to: song, at: position)
+        } else {
+            loadHome()
+            startWakeTimeout()
+        }
+    }
+
+    /// Moves the queue entry at index from to index to, as dragging it in the
+    /// website's queue would. False if the page couldn't.
+    func moveQueueItem(videoId: String, from: Int, to: Int) async -> Bool {
+        await call("return window.__encore ? window.__encore.move(from, to, videoId) : false;",
+                   ["from": from, "to": to, "videoId": videoId]) as? Bool ?? false
+    }
+
+    /// Runs one queue command, trying again for a few seconds while the page's
+    /// app is still starting.
+    @discardableResult
+    private func run(_ command: String) async -> Bool {
+        for _ in 0 ..< 10 {
+            let result = await call("return window.__encore ? window.__encore.run(command) : 'missing';", ["command": command]) as? String
+            if result == "ran" { return true }
+            guard result == "missing" else {
+                logger.error("The page couldn't run a queue command: \(result ?? "nil", privacy: .public)")
+                return false
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        logger.error("The page never got ready for a queue command")
+        return false
+    }
+
+    private func runPendingCommands() {
+        wakeTimeout?.cancel()
+        commandsWaitForQueue = false
+        let commands = pendingCommands
+        pendingCommands = []
+        guard !commands.isEmpty else { return }
+        Task {
+            for command in commands {
+                await run(command)
+            }
+        }
+    }
+
+    /// Gives up on queue commands if the woken page never sends its queue,
+    /// rather than run them later on some other queue.
+    private func startWakeTimeout() {
+        wakeTimeout?.cancel()
+        wakeTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled, let self else { return }
+            if !pendingCommands.isEmpty {
+                logger.error("The page didn't load its queue; dropping \(self.pendingCommands.count) queue changes")
+            }
+            pendingCommands = []
+            commandsWaitForQueue = false
+        }
+    }
+
     func resume() { Task { _ = await call("return window.__encore?.resume();") } }
     func pause() { Task { _ = await call("return window.__encore?.pause();") } }
     func next() { Task { _ = await call("return window.__encore?.next();") } }
     func previous() { Task { _ = await call("return window.__encore?.previous();") } }
-    func seek(to seconds: Double) { Task { _ = await call("return window.__encore?.seek(t);", ["t": seconds]) } }
+    func seek(to seconds: Double) {
+        // A song loaded but not started yet, as after a wake, would start if
+        // sought; it starts from there once it plays instead.
+        if let pending = pendingSeek {
+            pendingSeek = (pending.videoId, seconds)
+            return
+        }
+        Task { _ = await call("return window.__encore?.seek(t);", ["t": seconds]) }
+    }
 
     func setVolume(_ fraction: Double) {
         guard !isAsleep else { pendingVolume = fraction; return }
@@ -266,12 +383,15 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             state.playing = body["playing"] as? Bool ?? false
             state.ad = body["ad"] as? Bool ?? false
             state.volume = (body["volume"] as? NSNumber)?.doubleValue ?? 1
+            // Until the song asked for after a sleep plays, it shows where it will start.
+            if !state.playing, let seek = pendingSeek, seek.videoId == state.videoId { state.position = seek.position }
             onState?(state)
             noteIdle(!state.playing)
             if state.playing, !state.ad {
                 // The song asked for after a sleep has started: put it back where it was.
-                if let seek = pendingSeek, seek.videoId == state.videoId { self.seek(to: seek.position) }
+                let seek = pendingSeek
                 pendingSeek = nil
+                if let seek, seek.videoId == state.videoId { self.seek(to: seek.position) }
                 if let volume = pendingVolume { setVolume(volume) }
             }
         case "queue":
@@ -283,6 +403,8 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
                     return WatchParser.queue(json)
                 }.value
                 onQueue?(items)
+                // The woken song's queue is here: the changes asked for meanwhile can go in.
+                if commandsWaitForQueue, !items.isEmpty { runPendingCommands() }
             }
         default:
             break
@@ -301,7 +423,11 @@ final class PlayerPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         noteIdle(true)
         if let endpoint = pendingPlay {
             pendingPlay = nil
-            Task { await play(endpoint) }
+            let holding = holdsPlayback
+            holdsPlayback = false
+            Task { await play(endpoint, holding: holding) }
+        } else if !commandsWaitForQueue {
+            runPendingCommands()
         }
     }
 

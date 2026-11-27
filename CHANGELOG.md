@@ -18,6 +18,19 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [Unreleased]
+
+### New
+
+- **Right-click a song in YouTube Music for its menu.** Songs, albums, playlists and artists, on cards, in lists, in search and in Up next, now open the same menu as the website's ⋮ button: Start mix, Play next, Add to queue, Add to liked songs, Save to library, Save to playlist, Go to album, Go to artist, Share (copies the link), and, in Up next, Remove from queue. Your own playlists' songs also offer Remove from playlist. Entries flip once used, so a liked song then offers to remove the like. Before, a right-click anywhere in the player only gave the widget's own menu; on empty space it still does.
+- **Drag songs in Up next to put them in a different order.** A handle shows when you point at a song; drag it up or down and the songs around it make room. YouTube Music plays them in the new order.
+- **Save to playlist lists your playlists.** Each one is ticked if the song is in it already. Click a playlist to add the song, or click a ticked one to take it out.
+
+### Changed
+
+- **YouTube Music's menus offer Close YouTube Music instead of Remove from Desktop.** It stops the music and the hidden YouTube Music page, as the same entry in Menubar's own menu does. Open YouTube Music from Menubar's menu to bring it back.
+- **Up next loads YouTube Music again, paused, when it was unloaded.** After ten minutes paused, Menubar unloads the hidden page to save memory. Showing Up next, or changing the queue, now loads it again on the same song without playing it, so the list is the queue that will play. A radio's Up next may come back in a different order, as when you press Play.
+
 ## [0.14.1] - 2026-11-26
 
 ### Fixed

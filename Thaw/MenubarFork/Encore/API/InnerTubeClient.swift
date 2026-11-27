@@ -14,12 +14,14 @@ enum InnerTubeError: LocalizedError {
     case noContext
     case http(Int)
     case signedOut
+    case refused
 
     var errorDescription: String? {
         switch self {
         case .noContext: "YouTube Music didn't load. Check your connection."
         case let .http(code): "YouTube Music answered with error \(code)."
         case .signedOut: "Your YouTube session ended. Sign in again from the menu bar."
+        case .refused: "YouTube Music didn't make that change."
         }
     }
 }
@@ -249,6 +251,64 @@ final class InnerTubeClient {
     func lyrics(browseId: String) async throws -> Lyrics? {
         let json = try await post("browse", ["browseId": browseId], ttl: 3600)
         return await Task.detached { WatchParser.lyrics(json) }.value
+    }
+
+    // MARK: - Changes to the account
+
+    /// Carries out a command from an item's menu that changes the account: a
+    /// like, the library, a playlist, a subscription, a recommendation. Pages
+    /// fetched before it are dropped from the cache, so they show the change.
+    func perform(_ command: String) async throws {
+        guard let json = try? EncoreJSON(data: Data(command.utf8)), let request = Self.request(for: json) else {
+            throw InnerTubeError.refused
+        }
+        let answer = try await post(request.path, request.body)
+        cache.removeAll()
+        // Playlist edits answer with a status; the others answer with nothing to check.
+        if let status = answer["status"].string, status != "STATUS_SUCCEEDED" {
+            logger.error("\(request.path, privacy: .public) answered \(status, privacy: .public)")
+            throw InnerTubeError.refused
+        }
+    }
+
+    /// The API call behind an account command, as YouTube's own client makes it.
+    nonisolated static func request(for command: EncoreJSON) -> (path: String, body: [String: Any])? {
+        let like = command["likeEndpoint"]
+        if like.exists, let target = like["target"].value {
+            switch like["status"].string {
+            case "LIKE": return ("like/like", ["target": target])
+            case "DISLIKE": return ("like/dislike", ["target": target])
+            case "INDIFFERENT": return ("like/removelike", ["target": target])
+            default: return nil
+            }
+        }
+        if let token = command.at("feedbackEndpoint.feedbackToken").string {
+            return ("feedback", ["feedbackTokens": [token], "isFeedbackTokenUnencrypted": false, "shouldMerge": false])
+        }
+        let edit = command["playlistEditEndpoint"]
+        if let playlistId = edit["playlistId"].string, let actions = edit["actions"].value {
+            return ("browse/edit_playlist", ["playlistId": playlistId, "actions": actions])
+        }
+        for (key, path) in [("subscribeEndpoint", "subscription/subscribe"), ("unsubscribeEndpoint", "subscription/unsubscribe")] {
+            guard let channels = command[key]["channelIds"].value else { continue }
+            var body: [String: Any] = ["channelIds": channels]
+            if let params = command[key]["params"].string { body["params"] = params }
+            return (path, body)
+        }
+        return nil
+    }
+
+    /// Your playlists, each saying whether it has the songs (or the album or
+    /// playlist) already, for Save to playlist.
+    func playlistChoices(videoIds: [String], playlistId: String?) async throws -> [PlaylistChoice] {
+        var body: [String: Any] = [:]
+        if !videoIds.isEmpty {
+            body["videoIds"] = videoIds
+        } else if let playlistId {
+            body["playlistId"] = playlistId
+        }
+        let json = try await post("playlist/get_add_to_playlist", body)
+        return await Task.detached { ItemParser.playlistChoices(json) }.value
     }
 
     private func logSkipped(_ names: [String], in place: String) {

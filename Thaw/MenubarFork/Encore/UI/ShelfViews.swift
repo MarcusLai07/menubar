@@ -12,6 +12,11 @@ struct ShelfView: View {
     @Environment(EncoreModel.self) private var app
     let shelf: Shelf
 
+    /// Its items, less any taken out here, as a song removed from the playlist.
+    private var items: [MediaItem] {
+        app.removedItems.isEmpty ? shelf.items : shelf.items.filter { !app.removedItems.contains($0.id) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if shelf.title != nil || shelf.playAll != nil || shelf.more != nil {
@@ -21,18 +26,18 @@ struct ShelfView: View {
             case .cards:
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 16) {
-                        ForEach(shelf.items) { CardView(item: $0) }
+                        ForEach(items) { CardView(item: $0) }
                     }
                 }
             case let .rows(perColumn):
-                RowColumns(items: shelf.items, perColumn: perColumn)
+                RowColumns(items: items, perColumn: perColumn)
             case .list:
                 LazyVStack(spacing: 0) {
-                    ForEach(shelf.items) { RowView(item: $0, showsTrackNumber: $0.trackNumber != nil) }
+                    ForEach(items) { RowView(item: $0, showsTrackNumber: $0.trackNumber != nil) }
                 }
             case .buttons:
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
-                    ForEach(shelf.items) { MoodButton(item: $0) }
+                    ForEach(items) { MoodButton(item: $0) }
                 }
             }
         }
@@ -123,7 +128,9 @@ struct CardView: View {
             }
         }
         .frame(width: width, alignment: item.kind == .artist ? .center : .leading)
+        .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .itemMenu(item)
     }
 }
 
@@ -203,6 +210,7 @@ struct RowView: View {
         .contentShape(Rectangle())
         .onTapGesture { app.open(item) }
         .onHover { hovering = $0 }
+        .itemMenu(item)
     }
 }
 

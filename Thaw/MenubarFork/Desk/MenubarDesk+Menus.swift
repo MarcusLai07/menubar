@@ -32,6 +32,7 @@ extension MenubarDesk {
     // MARK: Menus
 
     /// The entries at the end of every desktop widget's right-click menu.
+    /// YouTube Music closes rather than leaving the desktop, as its own menu does.
     func menuItems(_ widget: DeskWidgetID) -> [NSMenuItem] {
         var items: [NSMenuItem] = []
         let edit = DeskMenu.item(String(localized: "Edit Widgets"), symbol: "rectangle.and.hand.point.up.left") { [weak self] in self?.isMoving.toggle() }
@@ -43,15 +44,27 @@ extension MenubarDesk {
             appState.activate(withPolicy: appState.userWindowActivationPolicy)
             appState.openWindow(.settings)
         })
+        if widget == .encore {
+            items.append(closeEncoreItem())
+            return items
+        }
         items.append(DeskMenu.item(String(localized: "Remove from Desktop"), symbol: "xmark.circle") { [weak self] in
             switch widget {
             case .serviceStatus: self?.showsServiceStatus = false
             case .connection: self?.showsConnection = false
             case .timeline: self?.showsTimeline = false
-            case .encore: self?.showsEncore = false
             default: break
             }
         })
         return items
+    }
+
+    /// Close YouTube Music: stops the player for good, its music and its page,
+    /// as the same entry in Menubar's own menu does. It waits for the menu to
+    /// finish, since the menu may belong to the window it closes.
+    func closeEncoreItem() -> NSMenuItem {
+        DeskMenu.item(String(localized: "Close YouTube Music"), symbol: "xmark.circle") { [weak self] in
+            Task { @MainActor in self?.closeEncore() }
+        }
     }
 }
