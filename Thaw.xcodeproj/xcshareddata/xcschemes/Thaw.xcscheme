@@ -28,6 +28,24 @@
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       shouldUseLaunchSchemeArgsEnv = "YES"
       codeCoverageEnabled = "YES">
+      <PostActions>
+         <ExecutionAction
+            ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent
+               title = "Remove the test host"
+               scriptText = "# The tests run inside a built copy of the app. Building and launching it registers it&#10;# with LaunchServices, so it would show among the Mac&apos;s apps beside the installed one.&#10;# Delete it once the tests finish; the next test run builds it again.&#10;app=&quot;${BUILT_PRODUCTS_DIR}/${WRAPPER_NAME}&quot;&#10;case &quot;$app&quot; in&#10;    */Build/Products/*/*.app) ;;&#10;    *) exit 0 ;;&#10;esac&#10;[ -d &quot;$app&quot; ] || exit 0&#10;&quot;/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister&quot; -u &quot;$app&quot; || true&#10;rm -rf &quot;$app&quot;&#10;">
+               <EnvironmentBuildable>
+                  <BuildableReference
+                     BuildableIdentifier = "primary"
+                     BlueprintIdentifier = "716683292A767E6A006ABF84"
+                     BuildableName = "Thaw.app"
+                     BlueprintName = "Thaw"
+                     ReferencedContainer = "container:Thaw.xcodeproj">
+                  </BuildableReference>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PostActions>
       <Testables>
          <TestableReference
             skipped = "NO"

@@ -108,6 +108,9 @@ ZIP="$OUT/Menubar-$VERSION.zip"
 rm -f "$ZIP"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
 echo "Zipped $ZIP ($(du -h "$ZIP" | cut -f1 | tr -d ' '))"
+# Xcode registers what it builds with LaunchServices; keep the build folder's
+# copy out of the Mac's apps.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" || true
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
     tidy_build_folder

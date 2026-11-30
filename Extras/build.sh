@@ -27,6 +27,7 @@ done
 
 APP_NAME=Menubar
 DEST="/Applications/$APP_NAME.app"
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 DERIVED="$PWD/build.noindex"
 LOG="$DERIVED/build.log"
 mkdir -p "$DERIVED"
@@ -59,6 +60,9 @@ fi
 rm -rf "$DEST"
 ditto "$APP" "$DEST"
 echo "Installed $DEST"
+# Xcode registers what it builds with LaunchServices; leave only the installed
+# copy among the Mac's apps.
+"$LSREGISTER" -u "$APP" || true
 
 # A running copy had to quit for the install; start the new one in its place,
 # so the menu bar isn't left without its manager.

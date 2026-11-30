@@ -91,8 +91,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Bridging.setConnectionProperty(true, forKey: "SetsCursorInBackground")
 
         #if DEBUG
-            // Don't perform setup if running as a preview.
-            if isRunningForPreviews {
+            // Previews and unit-test hosts skip the live launch: the menu bar, permission windows and a Dock icon.
+            if isRunningForPreviews || TestHosting.isActive(environment: ProcessInfo.processInfo.environment) {
                 return
             }
         #endif
