@@ -47,6 +47,9 @@ struct MenubarDesktopWidgetsPane: View {
                     .annotation("Switch a widget on or off, and click it to set it up below.")
             }
             DeskWidgetInspector(id: selection, isOn: isOn(selection), desk: desk, visualizer: visualizer)
+            ThawSection("Live wallpaper") {
+                MenubarLiveWallpaperSettings(wallpaper: MenubarFork.liveWallpaper)
+            }
         }
         .onAppear {
             if !isOn(selection), let first = DeskWidgetID.allCases.first(where: isOn) {

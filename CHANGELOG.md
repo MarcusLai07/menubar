@@ -18,6 +18,12 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [Unreleased]
+
+### New
+
+- **A video of your own as the wallpaper.** Settings › Desktop Widgets › Live wallpaper plays a video you choose on every display, under your icons, widgets and windows, without sound. It rests while windows cover it, while the displays sleep, while your Mac is locked, in Low Power Mode and, unless you turn it off, on battery power. Add to Wallpapers also lists it among macOS's own moving wallpapers, under Menubar in System Settings › Wallpaper, re-encoded the way they need, so it can be the lock screen and the screen saver too. Like Apple's, it plays at 240 frames a second there, with frames made between your video's own, so the lock screen's slow motion stays smooth. Menubar keeps a copy of macOS's wallpaper list before changing it, and Remove takes the video out again.
+
 ## [0.15.0] - 2026-11-27
 
 ### New
