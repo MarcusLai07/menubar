@@ -18,6 +18,13 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [0.16.1] - 2026-11-30
+
+### Fixed
+
+- **The Swap Bar fits its controls on every display.** With displays of different sharpness, such as a Retina screen beside a standard one, the bar kept the size it measured on the display it came from, a few points too wide or too narrow, after moving to the display under the pointer. It now measures itself again once it's there.
+- **Running Menubar's tests no longer puts a copy named Thaw in your Dock or among your apps.** The tests run inside a test copy of the app, which now skips the real launch (no menu bar changes, permission windows or Dock icon) and is deleted when the tests finish. Building Menubar also stops listing its own build copy beside the one in Applications.
+
 ## [0.16.0] - 2026-11-30
 
 ### New
