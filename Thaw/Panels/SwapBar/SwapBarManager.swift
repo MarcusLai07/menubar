@@ -124,15 +124,15 @@ final class SwapBarManager {
             return
         }
         currentDisplayID = screen.displayID
-        let size = panel.fittingContentSize
-        // Centred under the status items, since screen centre is the notch.
-        let frame = NSRect(
-            x: Self.centerX(under: screen, width: size.width),
-            y: screen.visibleFrame.maxY - size.height - 8,
-            width: size.width,
-            height: size.height
-        )
-        panel.setFrame(frame, display: true)
+        // Centred under the status items, since screen centre is the notch. Placed
+        // twice: text measures differently at another display's scale, so the second
+        // pass, made on the display itself, gives the bar its true size there.
+        for _ in 0 ..< 2 {
+            let size = panel.fittingContentSize
+            let x = Self.centerX(under: screen, width: size.width)
+            let y = screen.visibleFrame.maxY - size.height - 8
+            panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
+        }
     }
 }
 
