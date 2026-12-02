@@ -1,16 +1,18 @@
 # AGENTS.md
 
 Notes for AI coding agents and the people using them, for **Menubar** — a
-private macOS menu bar manager built on [Thaw](https://github.com/thaw-app/Thaw).
+personal macOS menu bar manager built on [Thaw](https://github.com/thaw-app/Thaw).
 Read this before changing anything.
 
 ## What Menubar is
 
-Menubar is a personal fork of Thaw, for one person's own machine. It isn't the
-public Thaw app: it has no releases, no users to support, and no public
-contribution process. It keeps Thaw's menu bar engine and adds its own desktop
-widgets — Service Status, Connection, Timeline, a Visualizer, and **Encore**, a
-YouTube Music player — plus small tweaks to how the bar looks and behaves.
+Menubar is a personal fork of Thaw, for one person's own machine. Its source is
+public, but it isn't the public Thaw app: its builds stay in a private releases
+repository (see [Extras/README.md](Extras/README.md)), and it has no users to
+support and no public contribution process. It keeps Thaw's menu bar engine and
+adds its own desktop widgets — Service Status, Connection, Timeline, a
+Visualizer, and **Encore**, a YouTube Music player — plus small tweaks to how
+the bar looks and behaves.
 
 Thaw does the hard part: on macOS 27 Apple's MenuBarAgent draws the menu bar and
 items have no windows of their own, so hiding and ordering them goes through

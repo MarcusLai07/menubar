@@ -12,9 +12,12 @@
 # Xcode's compilation cache is cleared once it passes CACHE_LIMIT_GB (in
 # Extras/build-folder.sh).
 #
-# Needs a clean working tree, the GitHub CLI signed in to the repository's
-# owner, and the repository as the remote named origin. Menubar's tags start
-# with "v" (v0.2.0); Thaw's own tags don't.
+# Needs a clean working tree, the GitHub CLI signed in to the releases
+# repository's owner, and the source repository as the remote named origin.
+# The tag goes to origin with the branch; the zip goes to the releases
+# repository (MENUBAR_UPDATE_REPOSITORY), which must be private: the builds
+# contain PlatformRuntimeKit, which a modified build may not be handed out
+# with. Menubar's tags start with "v" (v0.2.0); Thaw's own tags don't.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -45,7 +48,7 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
     [[ "$REPO" == */* ]] || die "set MENUBAR_UPDATE_REPOSITORY in Extras/Menubar.xcconfig"
     [[ -n "$BRANCH" ]] || die "check out a branch first"
     [[ -z "$(git status --porcelain)" ]] || die "commit your changes first: a release is built from a commit"
-    git remote get-url origin >/dev/null 2>&1 || die "add $REPO as the remote named origin"
+    git remote get-url origin >/dev/null 2>&1 || die "add the source repository as the remote named origin"
     ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || die "$TAG already exists"
     if [[ "$VERSION" != "$CURRENT" ]]; then
         [[ "$(printf '%s\n%s\n' "$CURRENT" "$VERSION" | sort -V | tail -1)" == "$VERSION" ]] \
@@ -55,6 +58,8 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
         || gh auth token --hostname github.com 2>/dev/null || true)
     [[ -n "$GH_TOKEN" ]] || die "sign in to GitHub with: gh auth login"
     export GH_TOKEN
+    [[ "$(gh repo view "$REPO" --json visibility --jq .visibility 2>/dev/null)" == PRIVATE ]] \
+        || die "$REPO must be a private repository you can see: the builds contain PlatformRuntimeKit (Extras/README.md)"
     ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || die "$TAG is already on GitHub"
 
     # The version is committed first, so the build is stamped with the commit the tag names.
@@ -136,7 +141,9 @@ git tag -a "$TAG" -m "Menubar $VERSION"
 git push -q origin "$BRANCH" "$TAG"
 PRERELEASE=()
 [[ "$VERSION" == *-* ]] && PRERELEASE=(--prerelease)
-gh release create "$TAG" "$ZIP" --repo "$REPO" --verify-tag \
+# The releases repository holds no source, so GitHub makes the release's tag
+# there on its default branch; the tag that names the source is origin's.
+gh release create "$TAG" "$ZIP" --repo "$REPO" \
     --title "Menubar $VERSION" --notes-file "$NOTES" ${PRERELEASE[@]+"${PRERELEASE[@]}"}
 echo "Published https://github.com/$REPO/releases/tag/$TAG"
 tidy_build_folder

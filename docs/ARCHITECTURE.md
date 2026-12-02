@@ -260,7 +260,7 @@ backdrop requests return no image, never an in-process SkyLight fallback.
 ## Build
 
 - Use Xcode to edit the project, and `scripts/devrun.sh` to build, install and launch the debug app from `/Applications`. The script also stops an existing debug build. Ask before running it: separate app settings do not isolate the live menu bar. See [Development](DEVELOPMENT.md).
-- Menubar is a private fork and isn't distributed: no CI, signing, notarization or appcast. Build and test it locally.
+- Menubar's source is public, but its builds aren't distributed: they go to a private releases repository for its own updater (see [Extras/README.md](../Extras/README.md)), signed with a free Apple Development certificate and not notarized. There's no CI or appcast. Build and test it locally.
 
 ## Upstream
 

@@ -39,5 +39,7 @@ MENUBAR_VERSION = $(MENUBAR_VERSION_OVERRIDE:default=$(MENUBAR_RELEASE_VERSION))
 MENUBAR_BUILD_KIND = $(MENUBAR_BUILD_KIND_OVERRIDE:default=local)
 
 // Where releases are published and the updater looks: "owner/name" on
-// GitHub. Empty turns the updater off.
-MENUBAR_UPDATE_REPOSITORY = MarcusLai07/menubar
+// GitHub. Empty turns the updater off. It's a private repository apart from
+// the public source, because the builds contain PlatformRuntimeKit (see
+// Extras/README.md).
+MENUBAR_UPDATE_REPOSITORY = MarcusLai07/menubar-releases

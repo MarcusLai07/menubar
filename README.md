@@ -1,6 +1,6 @@
 # Menubar
 
-Menubar is a private macOS menu bar manager, built for my own machine on top of
+Menubar is a personal macOS menu bar manager, built for my own machine on top of
 [Thaw](https://github.com/thaw-app/Thaw). It hides the menu bar items I don't
 need and brings them back on demand, and adds a set of desktop widgets Thaw
 doesn't ship — including a YouTube Music player.
@@ -10,9 +10,11 @@ doesn't ship — including a YouTube Music player.
   <img alt="Menubar settings" src="docs/images/readme-hero-light.jpeg">
 </picture>
 
-This is a personal fork, not the public Thaw app. It isn't distributed, has no
-releases or support, and tracks Thaw upstream so its fixes can be merged in. For
-the real, supported menu bar manager, use [Thaw](https://www.getthaw.app).
+This is a personal fork, not the public Thaw app. Its source is public so you can
+build it for your own Mac, but there are no downloads: a build contains Thaw's
+PlatformRuntimeKit, whose licence needs Thaw's permission to hand out a modified
+app. There's no support, and it tracks Thaw upstream so its fixes can be merged
+in. For the real, supported menu bar manager, use [Thaw](https://www.getthaw.app).
 
 ## Desktop widgets
 
@@ -36,14 +38,26 @@ Turn them on in Settings › Desktop Widgets.
 ## Build
 
 Menubar layers its own identity (name, bundle id, entitlements) over Thaw's
-Xcode project through `Extras/Menubar.xcconfig`. Build and run the debug app with:
+Xcode project through `Extras/Menubar.xcconfig`. You need macOS 27 and Xcode 27.
+Clone the repository, then build and install it with:
 
 ```sh
 ./scripts/devrun.sh
 ```
 
+It builds Menubar, quits any copy that's running, and installs it as
+`/Applications/Menubar.app` (macOS 27 only treats a menu bar item as the app's
+when it runs from Applications). Without my Apple developer team it signs the app
+locally instead, so macOS may ask for the permissions again after each rebuild:
+Accessibility, Menu Bar Layout Access, and Screen Recording (optional, for item
+pictures).
+
+The in-app updater reads my private releases, so it can't update a copy you
+built. Pull and run `./scripts/devrun.sh` again instead.
+
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the full build and test
-commands, and [AGENTS.md](AGENTS.md) for how to work in this repository.
+commands, [Extras/README.md](Extras/README.md) for how releases work, and
+[AGENTS.md](AGENTS.md) for how to work in this repository.
 
 ## Built on Thaw
 

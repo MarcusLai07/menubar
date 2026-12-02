@@ -1,6 +1,6 @@
 # Installing, updating and releasing Menubar
 
-Menubar is published as releases in its own private GitHub repository: the one named by `MENUBAR_UPDATE_REPOSITORY` in `Menubar.xcconfig`. You install from there once. After that, Menubar updates itself from the same releases.
+Menubar's source is public, but its builds are published as releases in a separate private GitHub repository: the one named by `MENUBAR_UPDATE_REPOSITORY` in `Menubar.xcconfig`, `MarcusLai07/menubar-releases`. You install from there once. After that, Menubar updates itself from the same releases. Anyone else builds Menubar from the source instead (see [Why the builds are private](#why-the-builds-are-private)).
 
 ## Install
 
@@ -48,8 +48,8 @@ Extras/release.sh 0.2.0
 2. Builds Release, marked as a release build.
 3. Checks the signature and the version.
 4. Zips the app.
-5. Tags `v0.2.0` and pushes the branch and the tag to `origin`.
-6. Creates the GitHub release with the zip.
+5. Tags `v0.2.0` and pushes the branch and the tag to `origin`, the public source repository.
+6. Creates the GitHub release with the zip in the private releases repository. It refuses if that repository isn't private.
 7. Tidies `build.noindex`: only this release's zip, notes and build log stay in `Releases/`, and Xcode's compilation cache is cleared once it's over 4 GB. The next build after that takes a few minutes longer.
 
 The notes list the commits since the last release. To write your own instead, pass `--notes notes.md`.
@@ -64,8 +64,8 @@ The notes list the commits since the last release. To write your own instead, pa
 
 **Local builds.** `Extras/build.sh` still builds and installs straight to `/Applications`. Those copies carry the last release's version and say "built on this Mac" in About. The updater offers the next release over them. After a good build it clears Xcode's compilation cache once it's over 4 GB, like a release does. The limit is `CACHE_LIMIT_GB` in `build-folder.sh`, which both scripts share.
 
-## Why the repository is private
+## Why the builds are private
 
-Release zips contain PlatformRuntimeKit, Thaw's closed `prk-bin` component. Its licence allows running modified builds yourself. Distributing a modified build that contains it needs Thaw's written permission. Keep releases private unless Thaw grants that.
+Release zips contain PlatformRuntimeKit, Thaw's closed `prk-bin` component. Its licence allows building and running modified builds yourself. Distributing a modified build that contains it needs Thaw's written permission. So the source repository is public and the builds stay in the private releases repository, unless Thaw grants that.
 
-The source alone doesn't contain the binary: Swift Package Manager downloads it at build time.
+The source alone doesn't contain the binary: Swift Package Manager downloads it at build time. Anyone can clone the source and build Menubar for their own Mac, as the licence allows.
