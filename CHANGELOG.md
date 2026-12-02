@@ -18,6 +18,12 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [0.17.0] - 2026-12-02
+
+### New
+
+- **Each display keeps its own spot for the left-side widgets.** In Menubar Widgets › Left Side, "Distance from the left" now has a slider for every connected display, so Workspaces and Mic & Camera can sit further in on your monitor and closer to the edge on your laptop. Menubar remembers each display's spot while it's unplugged, and a display you haven't set yet starts from the spot all displays shared before. The widgets move as you drag, without leaving Settings.
+
 ## [0.16.1] - 2026-11-30
 
 ### Fixed
