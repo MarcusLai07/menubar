@@ -18,6 +18,12 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [0.17.1] - 2026-12-02
+
+### Changed
+
+- **Updates come from a separate private repository.** Menubar's source is now public on GitHub, so anyone can build it for their own Mac. Its ready-made builds contain Thaw's PlatformRuntimeKit, which can't be handed out in a modified app without Thaw's permission, so they moved to the private MarcusLai07/menubar-releases, and About › Updates checks there. The GitHub CLI sign-in you already use covers it.
+
 ## [0.17.0] - 2026-12-02
 
 ### New
