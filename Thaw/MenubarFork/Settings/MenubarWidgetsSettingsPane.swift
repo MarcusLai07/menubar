@@ -16,7 +16,8 @@ struct MenubarWidgetsSettingsPane: View {
     @Bindable private var workspaces = MenubarFork.desktops
     @Bindable private var lights = MenubarFork.lights
     @Bindable private var visualizer = MenubarFork.visualizer
-    @AppStorage(MenubarLeftBar.distanceKey) private var leftDistance = Double(MenubarLeftBarPlacement.defaultDistance)
+    @State private var leftDistances = MenubarLeftBar.savedDistances
+    @State private var displays = DeskDisplays.current()
 
     private var usesLeftSide: Bool {
         (workspaces.isEnabled && workspaces.position == .left) || (lights.isEnabled && lights.position == .left)
@@ -90,29 +91,55 @@ struct MenubarWidgetsSettingsPane: View {
         .annotation("The accent is your theme's, or the system's without one.")
     }
 
-    /// Where the left-side widgets sit, the same on every display.
+    /// Where the left-side widgets sit on each connected display. The main
+    /// app hears the change and moves them.
     private var leftSpot: some View {
         LabeledContent("Distance from the left") {
-            HStack(spacing: 8) {
-                Slider(
-                    value: $leftDistance,
-                    in: Double(MenubarLeftBarPlacement.distanceRange.lowerBound) ... Double(MenubarLeftBarPlacement.distanceRange.upperBound),
-                    step: 20
-                )
-                .frame(width: 200)
-                Text(verbatim: "\(Int(leftDistance)) pt")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .frame(width: 56, alignment: .trailing)
+            VStack(alignment: .trailing, spacing: 6) {
+                ForEach(displays) { display in
+                    leftDistanceSlider(display, named: displays.count > 1)
+                }
             }
         }
         .annotation(
-            "The left-side widgets stay at this spot whichever app is in front. Past the end of most apps' menus is best.",
-            more: "On a display with a notch they stop just short of it. When an app's menus reach them, they fold to numbers or hide until you switch to a shorter one."
+            "The left-side widgets stay at this spot whichever app is in front, and each display keeps its own. Past the end of most apps' menus is best.",
+            more: "On a display with a notch they stop just short of it. When an app's menus reach them, they fold to numbers or hide until you switch to a shorter one. A display you haven't set yet uses the spot all displays shared before."
         )
-        .onChange(of: leftDistance) {
-            MenubarFork.leftBar.refresh()
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            displays = DeskDisplays.current()
         }
+    }
+
+    private func leftDistanceSlider(_ display: DeskDisplay, named: Bool) -> some View {
+        let distance = Binding(
+            get: { Double(MenubarLeftBarPlacement.distance(forDisplay: display.id, saved: leftDistances, shared: Self.sharedLeftDistance)) },
+            set: { value in
+                leftDistances[display.id] = value
+                MenubarLeftBar.saveDistances(leftDistances)
+            }
+        )
+        return HStack(spacing: 8) {
+            if named {
+                Text(display.name)
+                    .foregroundStyle(.secondary)
+            }
+            Slider(
+                value: distance,
+                in: Double(MenubarLeftBarPlacement.distanceRange.lowerBound) ... Double(MenubarLeftBarPlacement.distanceRange.upperBound),
+                step: 20
+            )
+            .frame(width: 200)
+            .accessibilityLabel(named ? Text(display.name) : Text("Distance from the left"))
+            Text(verbatim: "\(Int(distance.wrappedValue)) pt")
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 56, alignment: .trailing)
+        }
+    }
+
+    /// The distance every display used before each had its own.
+    private static var sharedLeftDistance: Double? {
+        UserDefaults.standard.object(forKey: MenubarLeftBar.distanceKey) as? Double
     }
 
     /// Whether every desktop can be switched to, and the shortcuts in use.

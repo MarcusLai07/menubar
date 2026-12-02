@@ -71,6 +71,16 @@ struct MenubarLeftBarPlacementTests {
         #expect(placed.frame.maxX == 1280, "Past the middle would reach the right side's items")
     }
 
+    @Test("Each display keeps its own distance, and one not set yet uses the shared one")
+    func distancePerDisplay() {
+        let saved = ["WORK-24": 520.0, "HOME-27": 760.0]
+        #expect(Placement.distance(forDisplay: "WORK-24", saved: saved, shared: 620) == 520)
+        #expect(Placement.distance(forDisplay: "HOME-27", saved: saved, shared: 620) == 760)
+        #expect(Placement.distance(forDisplay: "LAPTOP", saved: saved, shared: 620) == 620)
+        #expect(Placement.distance(forDisplay: nil, saved: saved, shared: 620) == 620, "A display without a UUID")
+        #expect(Placement.distance(forDisplay: "LAPTOP", saved: [:], shared: nil) == Placement.defaultDistance)
+    }
+
     @Test("The panel answers an Accessibility hit test off the main thread, by itself")
     @MainActor
     func hitTestOffMainThread() async {

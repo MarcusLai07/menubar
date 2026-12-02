@@ -25,8 +25,9 @@ enum MenubarLeftBarContent {
 /// Widgets placed on the left side of the menu bar.
 ///
 /// macOS only gives status items the right side, so these are drawn in a
-/// panel per display, just above the menu bar, at a set distance from the
-/// left edge (Settings › Widgets), so they stay put whichever app is in front.
+/// panel per display, just above the menu bar, at that display's own distance
+/// from its left edge (Settings › Menubar Widgets), so they stay put whichever
+/// app is in front.
 /// The real menu bar stays as it is. Each display's panel shows that
 /// display's own content (its own desktops, for Workspaces).
 @MainActor
@@ -54,11 +55,31 @@ final class MenubarLeftBar {
         decisions.sorted { $0.key < $1.key }.map { "display \($0.key): \($0.value)" }
     }
 
-    /// The panel's distance from each display's left edge, in points.
+    /// The distance every display used before each had its own, in points.
+    /// A display without its own distance still uses it.
     static let distanceKey = "menubarLeftBarDistance"
+    /// Each display's own distance from its left edge, in points, by the
+    /// display's UUID. Kept while a display is unplugged.
+    static let distancesKey = "menubarLeftBarDistances"
+    /// Hears a distance changed in Settings, which runs in its own process.
+    private var distanceWatch: DefaultsWatch?
 
-    static var distance: CGFloat {
-        CGFloat(UserDefaults.standard.object(forKey: distanceKey) as? Double ?? MenubarLeftBarPlacement.defaultDistance)
+    /// The distances saved for each display, by the display's UUID.
+    static var savedDistances: [String: Double] {
+        (UserDefaults.standard.dictionary(forKey: distancesKey) ?? [:]).compactMapValues { ($0 as? NSNumber)?.doubleValue }
+    }
+
+    static func saveDistances(_ distances: [String: Double]) {
+        UserDefaults.standard.set(distances, forKey: distancesKey)
+    }
+
+    /// The distance for the display with UUID display.
+    static func distance(forDisplay display: String?) -> CGFloat {
+        MenubarLeftBarPlacement.distance(
+            forDisplay: display,
+            saved: savedDistances,
+            shared: UserDefaults.standard.object(forKey: distanceKey) as? Double
+        )
     }
 
     func set(_ kind: MenubarWidgetKind, _ entry: Entry) {
@@ -99,6 +120,9 @@ final class MenubarLeftBar {
                 Task { @MainActor in self?.refresh() }
             },
         ]
+        distanceWatch = DefaultsWatch([Self.distanceKey, Self.distancesKey]) { [weak self] in
+            self?.refresh()
+        }
     }
 
     private func stop() {
@@ -107,6 +131,7 @@ final class MenubarLeftBar {
             NotificationCenter.default.removeObserver(observer)
         }
         observers = []
+        distanceWatch = nil
         for panel in panels.values {
             panel.orderOut(nil)
         }
@@ -149,7 +174,7 @@ final class MenubarLeftBar {
         // Not Thaw's saved reading: one taken while an app was coming forward
         // can hold the last app's menus, and it's kept until the next switch.
         let menusEnd = screen.getApplicationMenuFrame(bypassCache: true)?.maxX
-        let distance = Self.distance
+        let distance = Self.distance(forDisplay: MacDesktops.displayIdentifier(of: screen))
         let inputs = [
             full.map { Self.signature($0.1) }.joined(separator: "|"),
             "\(String(describing: menusEnd))", "\(screen.frame)", "\(height)", "\(distance)",
@@ -285,6 +310,15 @@ nonisolated enum MenubarLeftBarPlacement {
     /// Clears most apps' menus on a wide display.
     static let defaultDistance: CGFloat = 640
     static let distanceRange: ClosedRange<CGFloat> = 200 ... 1400
+
+    /// A display's distance: its own once set, otherwise the one shared by
+    /// every display before each had its own, otherwise the default.
+    static func distance(forDisplay display: String?, saved: [String: Double], shared: Double?) -> CGFloat {
+        if let display, let own = saved[display] {
+            return CGFloat(own)
+        }
+        return shared.map { CGFloat($0) } ?? defaultDistance
+    }
 
     /// The panel's frame, and whether it had to fold to fit. Nil when it would
     /// cover the app's menus even folded.
