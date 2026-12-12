@@ -131,6 +131,10 @@ final class DayTimelineWidget {
     private var hoverWatch: Timer?
     private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
     private var loadedDay: Date?
+    /// The read waiting for a burst of calendar changes to end.
+    private var pendingReload: Task<Void, Never>?
+    /// The calendars changed while the strip was covered; read them once it's seen.
+    private var calendarIsStale = false
 
     init(look: DeskLook, menu: @escaping () -> [NSMenuItem]) {
         self.look = look
@@ -170,6 +174,8 @@ final class DayTimelineWidget {
     func close() {
         ticker?.cancel()
         ticker = nil
+        pendingReload?.cancel()
+        pendingReload = nil
         stopHoverWatch()
         for (center, observer) in observers {
             center.removeObserver(observer)
@@ -211,7 +217,7 @@ final class DayTimelineWidget {
 
     private func observe() {
         let center = NotificationCenter.default
-        addObserver(center, .EKEventStoreChanged) { $0.reload() }
+        addObserver(center, .EKEventStoreChanged) { $0.calendarChanged() }
         addObserver(center, .NSSystemClockDidChange) { $0.tick() }
         addObserver(center, .NSSystemTimeZoneDidChange) { $0.tick() }
         addObserver(center, NSApplication.didChangeScreenParametersNotification) { $0.panel?.setFrame($0.stripFrame()) }
@@ -251,7 +257,25 @@ final class DayTimelineWidget {
         }
     }
 
+    /// Calendar sync sends changes in bursts, so they're read a second after the
+    /// last. While the strip is covered they wait until it can be seen.
+    private func calendarChanged() {
+        guard let panel, panel.isVisible else {
+            calendarIsStale = true
+            return
+        }
+        pendingReload?.cancel()
+        pendingReload = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.reload()
+        }
+    }
+
     private func reload() {
+        calendarIsStale = false
+        pendingReload?.cancel()
+        pendingReload = nil
         board.access = TimelineCalendar.access
         board.now = Date()
         loadedDay = Calendar.current.startOfDay(for: board.now)
@@ -278,7 +302,11 @@ final class DayTimelineWidget {
         ticker?.cancel()
         ticker = nil
         guard let panel, panel.isVisible else { return }
-        tick()
+        if calendarIsStale {
+            reload()
+        } else {
+            tick()
+        }
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 let second = Calendar.current.component(.second, from: Date())

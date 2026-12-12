@@ -7,6 +7,7 @@
 
 import CoreGraphics
 import MenuBarModel
+import os
 
 /// Keeps macOS's screen-recording indicator out of item pictures (Thaw issue #1454).
 ///
@@ -38,6 +39,39 @@ nonisolated enum CaptureIndicatorGuard {
     /// Fewest pill-coloured pixels in the first or last column: the pill shows
     /// up cut off by the crop, where an icon of that colour has a margin.
     static let minimumEdgePixels = 4
+
+    /// Whether a picture already kept should give way to any new one: it
+    /// holds a piece of the indicator (showsIndicator(_:)) or the ends of two
+    /// icons (isStraddle(_:)). Thaw asks this about the same kept pictures each
+    /// time it weighs a new one, up to 30 times a second while the Menubar Bar,
+    /// search or Settings is open, so each picture's answer is remembered.
+    static func isSpoiled(_ kept: MenuBarItemGlyphCapture) -> Bool {
+        let image = kept.cgImage
+        let key = ObjectIdentifier(image)
+        if let known = keptChecks.withLock({ $0[key] }), known.image === image, known.scale == kept.scale {
+            return known.isSpoiled
+        }
+        let spoiled = showsIndicator(image) || isStraddle(kept)
+        keptChecks.withLock { checks in
+            if checks.count >= keptCheckLimit {
+                checks.removeAll()
+            }
+            checks[key] = KeptCheck(image: image, scale: kept.scale, isSpoiled: spoiled)
+        }
+        return spoiled
+    }
+
+    /// One kept picture's answer. The picture is held with it, so while it's
+    /// remembered no new picture can take its identity.
+    private struct KeptCheck: @unchecked Sendable {
+        let image: CGImage
+        let scale: CGFloat
+        let isSpoiled: Bool
+    }
+
+    /// More pictures than a menu bar has; past it, every answer is forgotten at once.
+    static let keptCheckLimit = 128
+    private static let keptChecks = OSAllocatedUnfairLock(initialState: [ObjectIdentifier: KeptCheck]())
 
     /// Whether image holds a cut-off piece of the recording indicator.
     static func showsIndicator(_ image: CGImage) -> Bool {

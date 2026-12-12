@@ -88,6 +88,9 @@ final class InnerTubeClient {
     private(set) var context: PageContext?
     private var waiters: [CheckedContinuation<PageContext, Error>] = []
     private var cache: [String: (expires: Date, json: EncoreJSON)] = [:]
+    /// Drops answers as they expire, so a whole parsed page doesn't stay in
+    /// memory for hours because nothing else was asked for.
+    private var pruneTask: Task<Void, Never>?
 
     init(session: Session) {
         self.session = session
@@ -110,10 +113,17 @@ final class InnerTubeClient {
         pending.forEach { $0.resume(returning: context) }
     }
 
-    func clearCache() { cache.removeAll() }
+    func clearCache() {
+        cache.removeAll()
+        pruneTask?.cancel()
+        pruneTask = nil
+    }
 
     /// Cancels its requests and lets its URL session go, which a session never does on its own.
-    func invalidate() { urlSession.invalidateAndCancel() }
+    func invalidate() {
+        clearCache()
+        urlSession.invalidateAndCancel()
+    }
 
     private func waitForContext() async throws -> PageContext {
         if let context { return context }
@@ -187,8 +197,25 @@ final class InnerTubeClient {
             cache = cache.filter { $0.value.expires > now }
             if cache.count >= 40, let oldest = cache.min(by: { $0.value.expires < $1.value.expires })?.key { cache[oldest] = nil }
             cache[cacheKey] = (now.addingTimeInterval(ttl), json)
+            schedulePrune()
         }
         return json
+    }
+
+    /// Wakes when the first answer expires, drops what has, and waits for the
+    /// next. Set again on every new answer, which may expire sooner.
+    private func schedulePrune() {
+        pruneTask?.cancel()
+        pruneTask = nil
+        guard let next = cache.values.map(\.expires).min() else { return }
+        pruneTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow)))
+            guard !Task.isCancelled, let self else { return }
+            pruneTask = nil
+            let now = Date()
+            cache = cache.filter { $0.value.expires > now }
+            schedulePrune()
+        }
     }
 
     // MARK: - Endpoints

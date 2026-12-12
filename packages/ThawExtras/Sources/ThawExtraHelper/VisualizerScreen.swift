@@ -16,6 +16,11 @@ import QuartzCore
 enum VisualizerScreenRule {
     /// A touch this recent ends the away screen.
     static let dismissWithin: TimeInterval = 0.5
+    /// Frames a second while sound plays.
+    static let frameRate: Float = 30
+    /// How often to look again, once the Mac has sat untouched long enough,
+    /// while waiting for something to play.
+    static let soundRecheck: TimeInterval = 30
 
     /// Whether the away screen should show now. It starts once the Mac has
     /// sat untouched for delayMinutes while something plays, unless the Mac
@@ -47,17 +52,30 @@ enum VisualizerScreenRule {
     /// Seconds until the screens should be looked at again, or nil for not
     /// until something happens. Five times a second while the away screen is
     /// up, so a touch ends it at once; otherwise when the Mac will have sat
-    /// untouched long enough for it, or every 2 s once it has, while waiting
-    /// for something to play. The lock screen's own notifications come first;
-    /// it's looked at every 30 s besides.
-    static func nextCheck(awayIsShowing: Bool, delayMinutes: Int?, idleSeconds: TimeInterval, onLockScreen: Bool) -> TimeInterval? {
+    /// untouched long enough for it, or every soundRecheck once it has, while
+    /// waiting for something to play. The lock screen's own notifications come
+    /// first; it's looked at every 30 s besides.
+    ///
+    /// Nothing is looked at while the displays sleep, and the away screen
+    /// waits while the Mac is locked: waking and unlocking look again.
+    static func nextCheck(
+        awayIsShowing: Bool,
+        delayMinutes: Int?,
+        idleSeconds: TimeInterval,
+        onLockScreen: Bool,
+        isLocked: Bool = false,
+        displaysAsleep: Bool = false
+    ) -> TimeInterval? {
+        if displaysAsleep {
+            return nil
+        }
         if awayIsShowing {
             return 0.2
         }
         var wait: TimeInterval?
-        if let delayMinutes, delayMinutes > 0 {
+        if !isLocked, let delayMinutes, delayMinutes > 0 {
             let remaining = TimeInterval(delayMinutes) * 60 - idleSeconds
-            wait = remaining > 0 ? remaining : 2
+            wait = remaining > 0 ? remaining : soundRecheck
         }
         if onLockScreen {
             wait = min(wait ?? 30, 30)
@@ -224,6 +242,10 @@ final class VisualizerScreens {
     /// The shader or the GPU failed once; it won't be tried again every second.
     private var auroraFailed = false
     private var observers: [any NSObjectProtocol] = []
+    private var displaysAsleep = false
+    /// Looks again as soon as an app starts to play, while the away screen is
+    /// due and waiting for it, so the slow check is only a backstop.
+    private let awayWatch = VisualizerOutputWatch()
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ThawExtraHelper", category: "visualizer")
 
     init(engine: VisualizerEngine) {
@@ -233,6 +255,15 @@ final class VisualizerScreens {
             distributed.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.update() }
             }
+        }
+        let workspace = NSWorkspace.shared.notificationCenter
+        for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.displaysAsleep = asleep
+                    self?.update()
+                }
+            })
         }
         observers.append(NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -271,8 +302,8 @@ final class VisualizerScreens {
     }
 
     /// Brings the screens in line with the settings and the Mac's state:
-    /// when they change, on the lock and unlock notifications, and when
-    /// VisualizerScreenRule.nextCheck says.
+    /// when they change, on the lock and unlock notifications, as the
+    /// displays sleep and wake, and when VisualizerScreenRule.nextCheck says.
     private func update() {
         let isLocked = VisualizerScreenSignals.isLocked
         updateDesktop()
@@ -281,7 +312,7 @@ final class VisualizerScreens {
         if desktop.isEmpty, away.isEmpty, locked.isEmpty {
             renderer = nil
         }
-        scheduleChecks()
+        scheduleChecks(isLocked: isLocked)
     }
 
     /// Behind the windows: up while it's on. Each window pauses itself while
@@ -333,6 +364,13 @@ final class VisualizerScreens {
         } else if !shows, isShowing {
             close(&away)
         }
+        // The tap keeps the output running, so only a stopped tap lets the
+        // output tell when an app starts to play.
+        if due, !shows, !isLocked, !displaysAsleep, !engine.tap.isRunning {
+            awayWatch.watch { [weak self] in self?.update() }
+        } else {
+            awayWatch.stop()
+        }
     }
 
     /// Something plays: the engine's own ears while its tap runs for another
@@ -367,14 +405,16 @@ final class VisualizerScreens {
         return renderer
     }
 
-    private func scheduleChecks() {
+    private func scheduleChecks(isLocked: Bool) {
         timer?.invalidate()
         timer = nil
         guard let wait = VisualizerScreenRule.nextCheck(
             awayIsShowing: !away.isEmpty,
             delayMinutes: awayMinutes,
             idleSeconds: VisualizerScreenSignals.idleSeconds,
-            onLockScreen: onLockScreen
+            onLockScreen: onLockScreen,
+            isLocked: isLocked,
+            displaysAsleep: displaysAsleep
         ) else {
             return
         }
@@ -487,9 +527,11 @@ final class VisualizerScreenWindow: NSObject {
         }
 
         // Starts idle with the Aurora clear, so it fades in once sound arrives.
-        // Covered by windows (or by the lock screen), it doesn't draw.
+        // Covered by windows (or by the lock screen), it doesn't draw. Its
+        // ribbons drift slowly, so 30 frames a second look the same as 60 for
+        // half the work across the whole display.
         let loop = VisualizerDrawLoop(
-            view: aurora, engine: engine, rate: 60, startsIdle: true,
+            view: aurora, engine: engine, rate: VisualizerScreenRule.frameRate, startsIdle: true,
             pausesWhileCovered: kind.pausesWhileCovered ? panel : nil
         ) { [weak self] timestamp in self?.draw(at: timestamp) }
         loop.onIdleChange = { [weak self] idle in self?.fade(in: !idle) }

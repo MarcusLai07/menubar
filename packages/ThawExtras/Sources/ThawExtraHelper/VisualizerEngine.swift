@@ -63,7 +63,9 @@ final class VisualizerEngine {
         }
         let since = quietSince ?? now
         quietSince = since
-        if tap.isRunning, now - since >= restAfter {
+        // A tap that failed to start rests too, so its drawers stop ticking;
+        // waking tries it again.
+        if now - since >= restAfter {
             rest()
         }
     }

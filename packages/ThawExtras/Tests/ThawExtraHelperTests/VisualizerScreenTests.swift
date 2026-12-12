@@ -110,14 +110,28 @@ struct VisualizerScreenTests {
 
     @Test("The screens are looked at when the away screen is due, not every second")
     func nextCheck() {
-        func next(showing: Bool = false, minutes: Int? = 5, idle: TimeInterval = 0, lock: Bool = false) -> TimeInterval? {
-            VisualizerScreenRule.nextCheck(awayIsShowing: showing, delayMinutes: minutes, idleSeconds: idle, onLockScreen: lock)
+        func next(
+            showing: Bool = false, minutes: Int? = 5, idle: TimeInterval = 0, lock: Bool = false, locked: Bool = false, asleep: Bool = false
+        ) -> TimeInterval? {
+            VisualizerScreenRule.nextCheck(
+                awayIsShowing: showing, delayMinutes: minutes, idleSeconds: idle, onLockScreen: lock, isLocked: locked, displaysAsleep: asleep
+            )
         }
         #expect(next(minutes: nil) == nil, "Neither on: nothing to wait for")
         #expect(next(idle: 60) == 240, "Away after five minutes, one gone: four to wait")
-        #expect(next(idle: 400) == 2, "Due already: waits for something to play")
+        #expect(next(idle: 400) == VisualizerScreenRule.soundRecheck, "Due already: waits for something to play, slowly")
         #expect(next(showing: true) == 0.2, "Up: a touch ends it at once")
         #expect(next(minutes: nil, lock: true) == 30, "The lock screen has its own notifications, and a slow look besides")
         #expect(next(idle: 290, lock: true) == 10, "Whichever comes first")
+    }
+
+    @Test("Nothing is looked at while the displays sleep, and the away screen waits while the Mac is locked")
+    func nextCheckWhileAway() {
+        #expect(VisualizerScreenRule.nextCheck(awayIsShowing: true, delayMinutes: 5, idleSeconds: 900, onLockScreen: true, displaysAsleep: true) == nil,
+                "Waking the displays looks again, even with the away screen up")
+        #expect(VisualizerScreenRule.nextCheck(awayIsShowing: false, delayMinutes: 5, idleSeconds: 900, onLockScreen: false, isLocked: true) == nil,
+                "Unlocking looks again")
+        #expect(VisualizerScreenRule.nextCheck(awayIsShowing: false, delayMinutes: 5, idleSeconds: 900, onLockScreen: true, isLocked: true) == 30,
+                "The lock screen still gets its slow look")
     }
 }

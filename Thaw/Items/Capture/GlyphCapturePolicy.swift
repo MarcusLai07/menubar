@@ -34,7 +34,7 @@ extension MenuBarItemImageCache {
         candidate: MenuBarItemGlyphCapture,
         oldPictureIsStale: Bool = false
     ) -> MenuBarItemGlyphCapture {
-        if existing.isEffectivelyBlank || CaptureIndicatorGuard.showsIndicator(existing.cgImage) || CaptureIndicatorGuard.isStraddle(existing) {
+        if existing.isEffectivelyBlank || CaptureIndicatorGuard.isSpoiled(existing) {
             return candidate
         }
         if candidate.isEffectivelyBlank {

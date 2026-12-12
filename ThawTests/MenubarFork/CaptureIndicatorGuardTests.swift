@@ -214,6 +214,19 @@ struct CaptureIndicatorGuardTests {
         #expect(EarlierBuildPictures.cutKeys(in: captures) == ["claude"])
     }
 
+    @Test("A kept picture's verdict is remembered per picture and scale, and matches the checks it stands for")
+    func keptVerdictIsRemembered() throws {
+        let cut = try straddle()
+        #expect(CaptureIndicatorGuard.isSpoiled(cut))
+        #expect(CaptureIndicatorGuard.isSpoiled(cut), "Asked again, the same answer")
+        // The same pixels at a scale where the gap is under minimumStraddleGap points.
+        let tiny = MenuBarItemGlyphCapture(cgImage: cut.cgImage, scale: 20)
+        #expect(!CaptureIndicatorGuard.isStraddle(tiny))
+        #expect(!CaptureIndicatorGuard.isSpoiled(tiny), "A new scale is checked again, not taken from the memo")
+        #expect(try CaptureIndicatorGuard.isSpoiled(MenuBarItemGlyphCapture(cgImage: cutPill(), scale: 2)))
+        #expect(try !CaptureIndicatorGuard.isSpoiled(centred()))
+    }
+
     @Test("A crop holding the ends of two icons is turned back on its own, with the one-sided slices beside it")
     func straddleTurnsBackOnItsOwn() throws {
         #expect(try CaptureIndicatorGuard.isStraddle(straddle()))

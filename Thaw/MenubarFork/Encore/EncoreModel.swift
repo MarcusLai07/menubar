@@ -108,7 +108,11 @@ final class EncoreModel {
         page.onContext = { [weak self] context in self?.contextArrived(context) }
         page.onState = { [weak self] state in self?.player.apply(state) }
         page.onQueue = { [weak self] items in self?.player.applyQueue(items) }
-        page.onSleep = { [weak self] in self?.player.pageWentToSleep() }
+        // Nothing is browsed while the page sleeps, so its saved answers can go.
+        page.onSleep = { [weak self] in
+            self?.player.pageWentToSleep()
+            self?.client.clearCache()
+        }
         page.loadHome()
         installKeys()
         Task { await session.refresh() }

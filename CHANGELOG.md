@@ -18,6 +18,17 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [0.19.0] - 2026-12-12
+
+### Changed
+
+- **The Aurora draws at 30 frames a second.** Its ribbons drift slowly, so it looks the same as at 60, for half the work across the whole display. The menu bar and desktop Visualizer keep their rates.
+- **The Aurora's away screen waits more quietly.** Once your Mac has sat untouched long enough, it used to look for something playing every 2 seconds. Now it shows as soon as an app starts to play, with a look every 30 seconds besides. It doesn't look at all while your displays sleep or your Mac is locked, and looks again as they wake or you unlock.
+- **The Visualizer rests even when it can't listen.** If it couldn't start listening, it used to keep waking 10 times a second to draw nothing. Now it pauses after 10 seconds, as it does after silence, and tries again when something plays.
+- **The Timeline reads your calendars once per change.** Calendar sync sends changes in bursts, and each one used to make the Timeline read every event again. Now it reads once, a second after the last. While your windows cover the strip, it waits and reads them as soon as the strip can be seen.
+- **YouTube Music lets go of what it looked up.** The answers it keeps for quick browsing now go as they expire, and all of them go when the hidden page sleeps.
+- **Menu bar pictures are checked once.** While the Menubar Bar, search or Settings is open, Menubar asked up to 30 times a second whether each kept icon picture was cut, scanning every pixel each time. It now remembers each picture's answer.
+
 ## [0.18.0] - 2026-12-12
 
 ### Changed
