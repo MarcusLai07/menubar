@@ -140,3 +140,30 @@ nonisolated enum DesktopsStripModel {
         return title.count > windowTitleLimit ? String(title.prefix(windowTitleLimit - 1)) + "…" : title
     }
 }
+
+/// Paces the strip's reads after notifications. The first in a while reads at
+/// once; the rest of a burst, such as an app activating as the desktop
+/// switches, wait to share one read when the window has passed.
+nonisolated struct DesktopsRefreshPacing {
+    let window: Duration
+    private var lastRead: ContinuousClock.Instant?
+    private var isPending = false
+
+    init(window: Duration) {
+        self.window = window
+    }
+
+    /// How long to wait before reading, or nil when a read is already on its way.
+    mutating func request(at now: ContinuousClock.Instant) -> Duration? {
+        guard !isPending else { return nil }
+        isPending = true
+        guard let lastRead else { return .zero }
+        return max(.zero, window - (now - lastRead))
+    }
+
+    /// Any read counts, asked for or not, and lets the next request through.
+    mutating func didRead(at now: ContinuousClock.Instant) {
+        lastRead = now
+        isPending = false
+    }
+}

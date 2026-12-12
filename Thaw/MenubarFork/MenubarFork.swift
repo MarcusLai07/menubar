@@ -56,7 +56,7 @@ enum MenubarFork {
         }
         desktops.leftBar = leftBar
         lights.leftBar = leftBar
-        desktops.start(widgets: widgets)
+        desktops.start(widgets: widgets, spaceChanges: appState.spaceChanges)
         lights.start(widgets: widgets)
         visualizer.start(widgets: widgets)
         desk.start(appState: appState)

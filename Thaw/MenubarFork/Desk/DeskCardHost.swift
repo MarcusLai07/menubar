@@ -87,12 +87,17 @@ final class DeskCardHost {
 /// is due, then every interval. A covered card stops checking.
 @MainActor
 final class DeskPoller {
-    private let interval: Duration
+    private let interval: () -> Duration
     private let check: () async -> Void
     private var task: Task<Void, Never>?
     private var lastCheck: ContinuousClock.Instant?
 
-    init(every interval: Duration, check: @escaping () async -> Void) {
+    convenience init(every interval: Duration, check: @escaping () async -> Void) {
+        self.init(every: { interval }, check: check)
+    }
+
+    /// interval is asked again after each check, so a card can slow down or speed up.
+    init(every interval: @escaping () -> Duration, check: @escaping () async -> Void) {
         self.interval = interval
         self.check = check
     }
@@ -127,6 +132,6 @@ final class DeskPoller {
 
     private func timeUntilDue() -> Duration {
         guard let lastCheck else { return .zero }
-        return max(.zero, interval - (ContinuousClock.now - lastCheck))
+        return max(.zero, interval() - (ContinuousClock.now - lastCheck))
     }
 }

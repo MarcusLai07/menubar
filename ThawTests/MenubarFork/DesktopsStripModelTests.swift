@@ -160,4 +160,26 @@ struct DesktopsStripModelTests {
         #expect(MenubarWidgetEvent.parse(["widget": "workspaces", "kind": "segment", "id": "2", "icon": 1])?.event == .segment(id: "2", icon: 1))
         #expect(MenubarWidgetEvent.parse(["widget": "workspaces", "kind": "segment", "id": "2", "icon": -1])?.event == .segment(id: "2", icon: nil))
     }
+
+    @Test("The first notification in a while reads at once, and a burst after it shares one later read")
+    func pacing() {
+        var pacing = DesktopsRefreshPacing(window: .milliseconds(300))
+        let start = ContinuousClock.now
+        #expect(pacing.request(at: start) == .zero)
+        pacing.didRead(at: start)
+        #expect(pacing.request(at: start + .milliseconds(100)) == .milliseconds(200))
+        #expect(pacing.request(at: start + .milliseconds(150)) == nil, "A read is already on its way")
+        pacing.didRead(at: start + .milliseconds(300))
+        #expect(pacing.request(at: start + .milliseconds(700)) == .zero)
+    }
+
+    @Test("A read nobody asked for, such as after setting up shortcuts, lets the next request through")
+    func pacingAfterOtherRead() {
+        var pacing = DesktopsRefreshPacing(window: .milliseconds(300))
+        let start = ContinuousClock.now
+        pacing.didRead(at: start)
+        #expect(pacing.request(at: start + .milliseconds(50)) == .milliseconds(250))
+        pacing.didRead(at: start + .milliseconds(60))
+        #expect(pacing.request(at: start + .milliseconds(70)) == .milliseconds(290))
+    }
 }

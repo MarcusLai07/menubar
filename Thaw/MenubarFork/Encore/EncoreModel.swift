@@ -50,6 +50,15 @@ final class EncoreModel {
     private(set) var flippedEntries: Set<String> = []
     /// Items taken out of the list on screen, as a song removed from a playlist.
     private(set) var removedItems: Set<String> = []
+    /// Whether any of the player can be seen. The widget sets it as its panel
+    /// is covered and uncovered.
+    var isOnScreen = true
+
+    /// Whether the progress bars and lyrics should move: while a song plays
+    /// where it can be seen. The music plays on while they rest.
+    var showsMovingProgress: Bool {
+        player.isPlaying && isOnScreen
+    }
 
     /// Whether the player floats above other windows instead of sitting on the
     /// desktop behind them. The widget applies this to its panel's level.
@@ -85,6 +94,7 @@ final class EncoreModel {
     /// Set once the browser sign-in has been copied fresh, until a page loads
     /// signed in, so a sign-in YouTube refuses isn't copied over and over.
     @ObservationIgnored private var renewedImport = false
+    @ObservationIgnored private var profileScan: Task<Void, Never>?
 
     init() {
         client = InnerTubeClient(session: session)
@@ -111,6 +121,8 @@ final class EncoreModel {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         login = nil
+        profileScan?.cancel()
+        profileScan = nil
         page.close()
         client.invalidate()
     }
@@ -141,7 +153,7 @@ final class EncoreModel {
     /// Copies the cookies again from the browser profile Encore was signed in
     /// from, then reloads the page. False when that profile can't be read.
     private func renewImport(from source: BrowserImport.Source) async -> Bool {
-        guard let found = source.resolve() else { return false }
+        guard let found = await source.resolve() else { return false }
         logger.notice("YouTube refused the browser sign-in; copying it again")
         isImporting = true
         defer { isImporting = false }
@@ -305,7 +317,16 @@ final class EncoreModel {
     private func refreshBrowserProfiles() {
         let browser = BrowserImport.Browser.default
         signInBrowser = browser
-        browserProfiles = browser.map(BrowserImport.signedInProfiles) ?? []
+        profileScan?.cancel()
+        guard let browser else {
+            browserProfiles = []
+            return
+        }
+        profileScan = Task { [weak self] in
+            let profiles = await BrowserImport.signedInProfiles(browser)
+            guard !Task.isCancelled else { return }
+            self?.browserProfiles = profiles
+        }
     }
 
     /// Signs in by copying a browser profile's YouTube cookies into Encore.

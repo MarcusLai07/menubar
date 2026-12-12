@@ -6,6 +6,7 @@
 //  Licensed under the GNU GPLv3
 
 import AppKit
+import Combine
 import Observation
 
 /// The desktops strip: your macOS desktops as tiles with their apps' icons,
@@ -18,9 +19,11 @@ final class DesktopsStrip {
     /// Whether new desktops get a shortcut without asking. Off until turned on.
     static let autoShortcutsKey = "menubarDesktopsAutoShortcuts"
     static let positionKey = "menubarWidgetPosition.workspaces"
-    /// Catches windows opening, closing or moving between desktops, which
-    /// macOS sends no notification for.
-    private static let refreshInterval: Duration = .seconds(3)
+    /// A backstop for windows opening, closing or moving between desktops,
+    /// which macOS sends no notification for. It rests while the displays sleep.
+    private static let fallbackInterval: TimeInterval = 10
+    /// Notifications closer together than this share a read.
+    private static let coalesceWindow: Duration = .milliseconds(300)
 
     /// Desktop numbers whose "Switch to Desktop" shortcut is on.
     private(set) var enabledShortcuts: Set<Int> = []
@@ -35,7 +38,11 @@ final class DesktopsStrip {
     /// Where the strip is showing now, if it is.
     @ObservationIgnored private var shownAt: MenubarWidgetPosition?
     @ObservationIgnored private var desktops: [MacDesktop] = []
-    @ObservationIgnored private var refreshLoop: Task<Void, Never>?
+    @ObservationIgnored private weak var spaceChanges: SpaceChanges?
+    @ObservationIgnored private var fallbackTimer: AnyCancellable?
+    @ObservationIgnored private var spaceListWatch: Task<Void, Never>?
+    @ObservationIgnored private var pendingRefresh: Task<Void, Never>?
+    @ObservationIgnored private var pacing = DesktopsRefreshPacing(window: DesktopsStrip.coalesceWindow)
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private var enabledWatch: DefaultsWatch?
     /// Desktops already tried automatically, so a write that doesn't take isn't retried every refresh.
@@ -93,9 +100,11 @@ final class DesktopsStrip {
 
     /// Called in the main app only. The General pane can run in a separate
     /// Settings process, where the strip just reports the shortcuts; this
-    /// hears the switch flipped there.
-    func start(widgets: MenubarWidgets) {
+    /// hears the switch flipped there. spaceChanges says when a desktop is
+    /// added or removed, which NSWorkspace doesn't.
+    func start(widgets: MenubarWidgets, spaceChanges: SpaceChanges? = nil) {
         self.widgets = widgets
+        self.spaceChanges = spaceChanges
         enabledWatch = DefaultsWatch([Self.enabledKey]) { [weak self] in self?.applyEnabled() }
         applyEnabled()
     }
@@ -133,20 +142,32 @@ final class DesktopsStrip {
         ]
         observers = names.map { name in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.refresh() }
+                Task { @MainActor in self?.requestRefresh() }
             }
         }
-        refreshLoop = Task { [weak self] in
-            while !Task.isCancelled {
-                self?.refresh()
-                try? await Task.sleep(for: Self.refreshInterval)
+        if let changes = spaceChanges?.changes() {
+            spaceListWatch = Task { [weak self] in
+                for await change in changes where change == .spaceList {
+                    self?.requestRefresh()
+                }
             }
         }
+        fallbackTimer = IdleGate.shared.repeating(every: Self.fallbackInterval, tolerance: 1) { [weak self] in
+            self?.requestRefresh()
+        } tick: { [weak self] in
+            self?.requestRefresh()
+        }
+        refresh()
     }
 
     private func hide() {
-        refreshLoop?.cancel()
-        refreshLoop = nil
+        fallbackTimer?.cancel()
+        fallbackTimer = nil
+        spaceListWatch?.cancel()
+        spaceListWatch = nil
+        pendingRefresh?.cancel()
+        pendingRefresh = nil
+        pacing = DesktopsRefreshPacing(window: Self.coalesceWindow)
         for observer in observers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
@@ -156,8 +177,25 @@ final class DesktopsStrip {
         shownAt = nil
     }
 
+    /// Reads again after a notification or the backstop: at once when the last
+    /// read is long enough ago, otherwise once when it is.
+    private func requestRefresh() {
+        guard let delay = pacing.request(at: .now) else { return }
+        guard delay > .zero else {
+            refresh()
+            return
+        }
+        pendingRefresh?.cancel()
+        pendingRefresh = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.refresh()
+        }
+    }
+
     /// Reads the desktops and shortcuts again, and redraws the strip.
     func refresh() {
+        pacing.didRead(at: .now)
         desktops = MacDesktops.read()
         desktopNumbers = desktops.compactMap(\.number)
         enabledShortcuts = Set(MacDesktops.shortcuts().keys)

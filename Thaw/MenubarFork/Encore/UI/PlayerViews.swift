@@ -113,7 +113,7 @@ struct ProgressLine: View {
     @Environment(EncoreModel.self) private var app
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.5, paused: !app.player.isPlaying)) { context in
+        TimelineView(.animation(minimumInterval: 0.5, paused: !app.showsMovingProgress)) { context in
             GeometryReader { proxy in
                 let player = app.player
                 let fraction = player.duration > 0 ? player.position(at: context.date) / player.duration : 0
@@ -135,7 +135,7 @@ struct Scrubber: View {
 
     var body: some View {
         let player = app.player
-        TimelineView(.animation(minimumInterval: 0.5, paused: !player.isPlaying)) { context in
+        TimelineView(.animation(minimumInterval: 0.5, paused: !app.showsMovingProgress)) { context in
             let position = player.position(at: context.date)
             let fraction = dragFraction ?? (player.duration > 0 ? position / player.duration : 0)
             VStack(spacing: 6) {
@@ -583,7 +583,7 @@ private struct TimedLyrics: View {
     var body: some View {
         let player = app.player
         ScrollViewReader { reader in
-            TimelineView(.animation(minimumInterval: 0.25, paused: !player.isPlaying)) { context in
+            TimelineView(.animation(minimumInterval: 0.25, paused: !app.showsMovingProgress)) { context in
                 let nowMs = Int(player.position(at: context.date) * 1000)
                 let current = lyrics.lines.lastIndex { ($0.startMs ?? .max) <= nowMs }
                 LyricsLines(lyrics: lyrics, spacing: 10) { index, line in

@@ -72,17 +72,22 @@ enum EncoreScripts {
 
       // --- Player state ----------------------------------------------------------
 
+      function videoData(p) {
+        try { return p && typeof p.getVideoData === 'function' ? p.getVideoData() : null; } catch (e) { return null; }
+      }
+
+      function isAd(p) {
+        if (!p) return false;
+        if (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting')) return true;
+        try { return typeof p.getPresentingPlayerType === 'function' && p.getPresentingPlayerType(true) === 2; } catch (e) { return false; }
+      }
+
       function readState() {
         const p = player();
         const v = video();
-        let data = null;
-        try { data = p && typeof p.getVideoData === 'function' ? p.getVideoData() : null; } catch (e) {}
+        const data = videoData(p);
         const meta = navigator.mediaSession && navigator.mediaSession.metadata;
-        let ad = false;
-        if (p) {
-          ad = p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting');
-          try { ad = ad || (typeof p.getPresentingPlayerType === 'function' && p.getPresentingPlayerType(true) === 2); } catch (e) {}
-        }
+        const ad = isAd(p);
         let artwork = null;
         if (meta && meta.artwork && meta.artwork.length) {
           artwork = meta.artwork[meta.artwork.length - 1].src || null;
@@ -197,15 +202,22 @@ enum EncoreScripts {
 
       // --- Sending ---------------------------------------------------------------
 
+      // Encore works out the position between reports, so while a song plays
+      // on, a report every few seconds is enough. A new song, an ad and every
+      // play, pause or seek are sent at once.
+      const steadyReportMs = 5000;
       let lastSent = 0;
-      let lastVideoId = null;
+      let lastKey = null;
       function sendState(force) {
         const now = Date.now();
-        const state = readState();
-        if (state.videoId !== lastVideoId) { force = true; lastVideoId = state.videoId; }
-        if (!force && now - lastSent < 1000) return;
+        const p = player();
+        const data = videoData(p);
+        const key = ((data && data.video_id) || '') + (isAd(p) ? ':ad' : '');
+        if (key !== lastKey) force = true;
+        if (!force && now - lastSent < steadyReportMs) return;
+        lastKey = key;
         lastSent = now;
-        post('state', state);
+        post('state', readState());
         watchQueue();
         sendQueueIfChanged();
       }

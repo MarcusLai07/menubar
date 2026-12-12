@@ -20,8 +20,9 @@ final class ConnectionBoard {
 
 /// Connection: is it you or the internet? Times a ping to the router, a
 /// question to the DNS server and a fetch of Apple's test page every 30
-/// seconds while the card can be seen, and at once when the network changes.
-/// Clicking the card checks again.
+/// seconds while the card can be seen, every two minutes once it has been
+/// online for a while, and at once when the network changes. Clicking the
+/// card checks again.
 @MainActor
 final class ConnectionCheckWidget {
     static let defaultSize = CGSize(width: 340, height: 212)
@@ -35,10 +36,17 @@ final class ConnectionCheckWidget {
     private let look: DeskLook
     private let menu: () -> [NSMenuItem]
     private let card = DeskCardHost(.connection)
-    private lazy var poller = DeskPoller(every: ConnectionCheckModel.interval) { [weak self] in await self?.check() }
+    private lazy var poller = DeskPoller(every: { [weak self] in
+        ConnectionCheckModel.interval(afterGoodRounds: self?.goodRounds ?? 0)
+    }, check: { [weak self] in await self?.check() })
     private var pathMonitor: NWPathMonitor?
     /// The monitor reports the network it starts on; only later changes count.
     private var sawFirstPath = false
+    /// The check waiting for a network change to settle. A burst of changes,
+    /// as on wake, waits for the last.
+    private var settling: Task<Void, Never>?
+    /// Rounds in a row that found the Mac online, which slow the checks down.
+    private var goodRounds = 0
 
     init(look: DeskLook, menu: @escaping () -> [NSMenuItem]) {
         self.look = look
@@ -68,6 +76,8 @@ final class ConnectionCheckWidget {
 
     func close() {
         poller.stop()
+        settling?.cancel()
+        settling = nil
         pathMonitor?.cancel()
         pathMonitor = nil
         card.close()
@@ -85,8 +95,13 @@ final class ConnectionCheckWidget {
                     sawFirstPath = true
                     return
                 }
-                try? await Task.sleep(for: .seconds(2))
-                checkNow()
+                goodRounds = 0
+                settling?.cancel()
+                settling = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled else { return }
+                    self?.checkNow()
+                }
             }
         }
         monitor.start(queue: DispatchQueue(label: "Menubar.Connection.path"))
@@ -122,6 +137,7 @@ final class ConnectionCheckWidget {
         // A restart while reading (the card covered, or Check Now) cancels this round.
         guard !Task.isCancelled else { return }
         board.reading = reading
+        goodRounds = ConnectionCheckModel.verdict(for: reading).state == .good ? goodRounds + 1 : 0
     }
 }
 

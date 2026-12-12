@@ -41,7 +41,11 @@ final class EncoreWidget {
         self.model = model
         if panel == nil {
             let host = DeskHostingView(rootView: DeskLookOpacity(look: look) { WidgetRoot().environment(model) })
-            card.makePanel(host, size: Self.size, resizable: true, shared: menu).setFloating(model.floats)
+            let made = card.makePanel(host, size: Self.size, resizable: true, shared: menu)
+            made.setFloating(model.floats)
+            // Covered by windows, its progress and lyrics rest while the music plays on.
+            made.onVisibilityChange = { [weak model] visible in model?.isOnScreen = visible }
+            model.isOnScreen = made.isVisible
         } else {
             // A size reset in Settings puts it back at its place at the new size.
             place(force: panel?.frame.size != Self.size)

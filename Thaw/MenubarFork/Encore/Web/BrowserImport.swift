@@ -86,7 +86,7 @@ enum BrowserImport {
     }
 
     /// One signed-in profile inside a browser.
-    struct Profile: Identifiable, Hashable {
+    nonisolated struct Profile: Identifiable, Hashable {
         let id: String // the folder, e.g. "Profile 2"
         let name: String // the person's label, e.g. "Personal"
         let cookiesPath: URL
@@ -118,9 +118,9 @@ enum BrowserImport {
 
         /// The browser and profile, while the browser is still installed and
         /// the profile is still signed in to YouTube.
-        func resolve() -> (browser: Browser, profile: Profile)? {
+        func resolve() async -> (browser: Browser, profile: Profile)? {
             guard let match = Browser.known.first(where: { $0.name == browser }),
-                  let found = BrowserImport.signedInProfiles(match).first(where: { $0.id == profile })
+                  let found = await BrowserImport.signedInProfiles(match).first(where: { $0.id == profile })
             else { return nil }
             return (match, found)
         }
@@ -130,11 +130,20 @@ enum BrowserImport {
 
     /// Profiles in `browser` that hold a YouTube/Google sign-in, labelled from
     /// Local State. Reads cookie names only — no decryption, no Keychain, no prompt.
-    static func signedInProfiles(_ browser: Browser) -> [Profile] {
+    /// Each profile's cookie database is copied to be read, so this runs off the main thread.
+    static func signedInProfiles(_ browser: Browser) async -> [Profile] {
+        let directory = browser.userDataDirectory
+        return await Task.detached(priority: .utility) {
+            signedInProfiles(in: directory)
+        }.value
+    }
+
+    /// The scan itself, for a browser whose profiles live in directory.
+    nonisolated static func signedInProfiles(in directory: URL) -> [Profile] {
         let fileManager = FileManager.default
-        guard let folders = try? fileManager.contentsOfDirectory(at: browser.userDataDirectory,
+        guard let folders = try? fileManager.contentsOfDirectory(at: directory,
                                                                  includingPropertiesForKeys: nil) else { return [] }
-        let names = profileNames(browser)
+        let names = profileNames(in: directory)
         var profiles: [Profile] = []
         for folder in folders {
             guard let cookies = cookiesFile(in: folder) else { continue }
@@ -148,14 +157,14 @@ enum BrowserImport {
 
     /// The cookie database inside a profile folder. Newer Chromium keeps it
     /// under `Network/`, older builds directly in the profile.
-    private static func cookiesFile(in profile: URL) -> URL? {
+    nonisolated private static func cookiesFile(in profile: URL) -> URL? {
         [profile.appendingPathComponent("Network/Cookies"), profile.appendingPathComponent("Cookies")]
             .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     /// The display name for each profile folder, from the browser's Local State.
-    private static func profileNames(_ browser: Browser) -> [String: String] {
-        let localState = browser.userDataDirectory.appendingPathComponent("Local State")
+    nonisolated private static func profileNames(in directory: URL) -> [String: String] {
+        let localState = directory.appendingPathComponent("Local State")
         guard let data = try? Data(contentsOf: localState),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let cache = (json["profile"] as? [String: Any])?["info_cache"] as? [String: Any]
@@ -163,7 +172,7 @@ enum BrowserImport {
         return cache.compactMapValues { ($0 as? [String: Any])?["name"] as? String }
     }
 
-    private static func hasAuthCookies(_ cookies: URL) -> Bool {
+    nonisolated private static func hasAuthCookies(_ cookies: URL) -> Bool {
         withTemporaryCopy(of: cookies) { copy in
             guard let db = openReadOnly(copy) else { return false }
             defer { sqlite3_close(db) }

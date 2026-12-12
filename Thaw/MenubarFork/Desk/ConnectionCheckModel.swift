@@ -95,6 +95,16 @@ nonisolated enum ConnectionVerdict: Equatable {
 nonisolated enum ConnectionCheckModel {
     /// How often the widget checks while it can be seen.
     static let interval: Duration = .seconds(30)
+    /// How often it checks once it has been online for a while. A network
+    /// change or a click still checks at once.
+    static let steadyInterval: Duration = .seconds(120)
+    /// Good rounds in a row before checks slow to steadyInterval.
+    static let roundsBeforeSteady = 4
+
+    /// How long to wait for the next round, after goodRounds good rounds in a row.
+    static func interval(afterGoodRounds goodRounds: Int) -> Duration {
+        goodRounds >= roundsBeforeSteady ? steadyInterval : interval
+    }
 
     /// Below this signal, Wi-Fi is weak enough to drop.
     static let weakRSSI = -75

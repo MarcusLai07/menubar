@@ -18,6 +18,15 @@ Anything else goes before the first section, or in its own section after
 these four. The website shows each section's name beside its list, and counts
 the items under New and Fixed.
 
+## [0.18.0] - 2026-12-12
+
+### Changed
+
+- **Workspaces looks at your desktops only when something changes.** It used to read every window on every desktop every 3 seconds, even while your displays slept. Now it updates when you switch desktops, add or remove one, or switch to, open or quit an app, and otherwise checks every 10 seconds for windows that opened, closed or moved. That check rests while your displays sleep. A window moved to another desktop in Mission Control can take up to 10 seconds to show there on the strip.
+- **The Connection widget checks less often while all is well.** Once four checks in a row find you online, it checks every two minutes instead of every 30 seconds. It goes back to every 30 seconds as soon as something looks wrong, and still checks at once when your network changes or you click the card. A burst of network changes, as when your Mac wakes, now makes one check instead of several.
+- **YouTube Music does less while it plays.** The hidden YouTube Music page reports the song's progress every 5 seconds instead of every second, since Menubar works out the time in between. A new song, an ad, and every play, pause or seek still arrive at once. The progress bars and lyrics rest while your windows cover the player, and catch up as soon as it's uncovered.
+- **YouTube Music starts without a hitch.** Finding the browser profiles signed in to YouTube, to offer them under Sign in, now happens in the background instead of holding up Menubar as the player starts.
+
 ## [0.17.1] - 2026-12-02
 
 ### Changed

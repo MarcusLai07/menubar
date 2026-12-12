@@ -112,4 +112,12 @@ struct ConnectionCheckModelTests {
         #expect(!ConnectionPackets.isDNSResponse(answer, id: 0xBEEE))
         #expect(!ConnectionPackets.isDNSResponse([0xBE, 0xEF, 0x80], id: 0xBEEF))
     }
+
+    @Test("Checks slow down once the Mac has been online for a few rounds")
+    func steadyInterval() {
+        #expect(ConnectionCheckModel.interval(afterGoodRounds: 0) == .seconds(30))
+        #expect(ConnectionCheckModel.interval(afterGoodRounds: ConnectionCheckModel.roundsBeforeSteady - 1) == .seconds(30))
+        #expect(ConnectionCheckModel.interval(afterGoodRounds: ConnectionCheckModel.roundsBeforeSteady) == .seconds(120))
+        #expect(ConnectionCheckModel.interval(afterGoodRounds: 50) == .seconds(120))
+    }
 }
