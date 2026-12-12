@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.25 -0.25 16.5 16.5" width="128" height="128" role="img" aria-label="Menubar">
+<title>Menubar</title>
+<defs><mask id="cut" maskUnits="userSpaceOnUse" x="-1" y="-1" width="18" height="18"><rect x="-1" y="-1" width="18" height="18" fill="#fff"/><g stroke="#000" stroke-width="0.8" stroke-linecap="butt"><line x1="8" y1="8.803" x2="8" y2="0.392"/><line x1="8" y1="8.803" x2="16" y2="6.204"/><line x1="8" y1="8.803" x2="12.944" y2="15.608"/><line x1="8" y1="8.803" x2="3.056" y2="15.608"/><line x1="8" y1="8.803" x2="0" y2="6.204"/></g><circle cx="8" cy="8.803" r="2.86" fill="#000"/></mask></defs>
+<g mask="url(#cut)"><path d="M8 8.803L8 0.392L16 6.204Z" fill="#7F77DD"/><path d="M8 8.803L16 6.204L12.944 15.608Z" fill="#E24B4A"/><path d="M8 8.803L12.944 15.608L3.056 15.608Z" fill="#808080" fill-opacity="0.45"/><path d="M8 8.803L3.056 15.608L0 6.204Z" fill="#808080" fill-opacity="0.45"/><path d="M8 8.803L0 6.204L8 0.392Z" fill="#808080" fill-opacity="0.45"/></g>
+</svg>
